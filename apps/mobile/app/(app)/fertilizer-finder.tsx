@@ -215,9 +215,7 @@ export default function FertilizerFinderScreen() {
 
       setStatus('fetching');
       
-      const apiKey =
-        process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ||
-        'AIzaSyDmEmLHukByb7iq3PdhmW6RFjAeB8jmyOU';
+      const apiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || '';
       if (apiKey) {
         try {
           const url = `https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=${latitude},${longitude}&radius=5000&keyword=fertilizer%20shop&key=${apiKey}`;

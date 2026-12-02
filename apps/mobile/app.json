@@ -23,11 +23,6 @@
         "backgroundColor": "#0f1117"
       },
       "package": "com.agrisence.app",
-      "config": {
-        "googleMaps": {
-          "apiKey": "AIzaSyDmEmLHukByb7iq3PdhmW6RFjAeB8jmyOU"
-        }
-      },
       "googleServicesFile": "./google-services.json",
       "permissions": [
         "android.permission.CAMERA",

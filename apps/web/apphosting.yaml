@@ -44,7 +44,7 @@ env:
     availability:
       - RUNTIME
   - variable: GOOGLE_MAPS_API_KEY
-    value: "AIzaSyDJOMH_afVpHRR5IP7Gdz2P4Pcwj_4gH14"
+    secret: GOOGLE_MAPS_API_KEY
     availability:
       - BUILD
       - RUNTIME

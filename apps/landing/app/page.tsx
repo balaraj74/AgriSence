@@ -483,13 +483,13 @@ export default function Home() {
     <>
       <nav className="moss-nav">
         <a className="logo" href="#story">
-          <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
-            <path d="M16 2l12 7v14l-12 7-12-7V9z" fill="currentColor" />
-            <path
-              d="M16 8c-4 4-5 9-1 16 1-5 4-9 8-11-3 0-5 1-7 3 0-3 0-5 0-8z"
-              fill="#c6f35c"
-            />
-          </svg>
+          <img
+            src="/landing/agrisence-logo.png"
+            alt="AgriSence official logo"
+            width={30}
+            height={30}
+            className="logo-mark"
+          />
           <span>AgriSence</span>
         </a>
         <div className="nav-menu">
@@ -499,11 +499,15 @@ export default function Home() {
           <a href="#story" onClick={(e) => jumpToBeat(e, 0.8)}>
             Our tech <span className="chev" />
           </a>
-          <a href="#story" onClick={(e) => jumpToBeat(e, 0.52)}>
-            Landscape <span className="chev" />
-          </a>
           <a href="#ai-overview">
             Field AI <span className="chev" />
+          </a>
+          <a
+            href="https://agrisence--agrisence-1dc30.us-central1.hosted.app"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Web App <span className="chev" />
           </a>
         </div>
         <a className="nav-cta" href="#download">
@@ -842,9 +846,15 @@ export default function Home() {
 
           <div className="agri-band" id="ai-overview">
             <div>
-              <span className="chip" id="download">
-                AgriSence Mobile + AI
-              </span>
+              <div className="brand-lockup" id="download">
+                <img
+                  src="/landing/agrisence-logo.png"
+                  alt="AgriSence official logo"
+                  width={28}
+                  height={28}
+                />
+                <span className="chip">AgriSence Mobile + AI</span>
+              </div>
               <h3>Smart farm operating system for every plot</h3>
               <p>
                 Built on Gemini AI, Firebase real-time sync, Google Maps field polygon mapping, and
@@ -859,13 +869,33 @@ export default function Home() {
                 <span className="stack-tag">Android 8+ Offline</span>
               </div>
               <div className="btn-row">
-                <a className="btn-primary" href="/standalone.html">
-                  <span>Open Standalone Experience</span>
+                <a
+                  className="btn-primary"
+                  href="https://github.com/balaraj74/AgriSence/releases/download/v1.0.1/app-release.apk"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>Download Android APK</span>
                   <span className="btn-lime-dot">&rsaquo;</span>
                 </a>
-                <span className="mono" style={{ color: '#5a6a5f' }}>
-                  Free · Offline Ready · No Subscription
-                </span>
+                <a
+                  className="btn-secondary"
+                  href="https://agrisence--agrisence-1dc30.us-central1.hosted.app"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>Open Live Web App</span>
+                  <span className="btn-lime-dot">&rsaquo;</span>
+                </a>
+                <a
+                  className="mono"
+                  href="https://github.com/balaraj74/AgriSence/releases/tag/v1.0.1"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: '#2c4434', textDecoration: 'underline', textUnderlineOffset: '4px' }}
+                >
+                  Release v1.0.1 &middot; Free &middot; Offline Ready
+                </a>
               </div>
             </div>
             <div className="agri-3d-wrap">
