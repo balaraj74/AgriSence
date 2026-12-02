@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   useFonts,
@@ -10,7 +11,17 @@ import {
   Inter_600SemiBold,
   Inter_700Bold,
 } from '@expo-google-fonts/inter';
+import { Fraunces_600SemiBold } from '@expo-google-fonts/fraunces';
+import {
+  NotoSansDevanagari_400Regular,
+  NotoSansDevanagari_600SemiBold,
+} from '@expo-google-fonts/noto-sans-devanagari';
+import {
+  NotoSansKannada_400Regular,
+  NotoSansKannada_600SemiBold,
+} from '@expo-google-fonts/noto-sans-kannada';
 import { ThemeProvider, useTheme } from '../src/theme';
+import { I18nProvider } from '../src/i18n';
 import * as SplashScreen from 'expo-splash-screen';
 
 // Keep the splash screen visible while we fetch resources
@@ -18,7 +29,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export const queryClient = new QueryClient();
 
-// Safety timeout — always hide splash after 3 seconds no matter what
+// Safety timeout - always hide splash after 3 seconds no matter what
 const SPLASH_TIMEOUT_MS = 3000;
 
 function RootLayoutContent() {
@@ -29,6 +40,11 @@ function RootLayoutContent() {
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
+    Fraunces_600SemiBold,
+    NotoSansDevanagari_400Regular,
+    NotoSansDevanagari_600SemiBold,
+    NotoSansKannada_400Regular,
+    NotoSansKannada_600SemiBold,
   });
 
   // Utility to hide splash once (idempotent)
@@ -37,8 +53,8 @@ function RootLayoutContent() {
     splashHidden.current = true;
     try {
       await SplashScreen.hideAsync();
-    } catch (_) {
-      // Already hidden — ignore
+    } catch {
+      // Already hidden
     }
   };
 
@@ -76,12 +92,16 @@ function RootLayoutContent() {
 
 export default function RootLayout() {
   return (
-    <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <ThemeProvider>
-          <RootLayoutContent />
-        </ThemeProvider>
-      </QueryClientProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <QueryClientProvider client={queryClient}>
+          <I18nProvider>
+            <ThemeProvider>
+              <RootLayoutContent />
+            </ThemeProvider>
+          </I18nProvider>
+        </QueryClientProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

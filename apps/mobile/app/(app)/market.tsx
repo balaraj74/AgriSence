@@ -201,12 +201,12 @@ export default function MarketScreen() {
 
   const getTrendBadgeStyle = (trend?: string) => {
     if (trend === 'bullish') {
-      return { text: '📈 Bullish', color: '#4ade80', bg: 'rgba(74, 222, 128, 0.1)' };
+      return { text: 'Bullish', color: '#4ade80', bg: 'rgba(74, 222, 128, 0.1)' };
     }
     if (trend === 'bearish') {
-      return { text: '📉 Bearish', color: '#f87171', bg: 'rgba(248, 113, 113, 0.1)' };
+      return { text: 'Bearish', color: '#f87171', bg: 'rgba(248, 113, 113, 0.1)' };
     }
-    return { text: '➡️ Stable', color: '#fbbf24', bg: 'rgba(251, 191, 36, 0.1)' };
+    return { text: 'Stable', color: '#fbbf24', bg: 'rgba(251, 191, 36, 0.1)' };
   };
 
   const getImpactColor = (impact: string) => {
@@ -399,7 +399,7 @@ export default function MarketScreen() {
                 {prediction.recommendation && (
                   <View style={[styles.recommendationAlert, { backgroundColor: `${colors.primary}10`, borderColor: `${colors.primary}30` }]}>
                     <Text style={[styles.recommendationTitle, { color: colors.primary, fontFamily: typography.fontFamily.sansBold }]}>
-                      💡 Farmer Advice
+                      Farmer Advice
                     </Text>
                     <Text style={[styles.recommendationBody, { color: colors.foreground, fontFamily: typography.fontFamily.sans }]}>
                       {prediction.recommendation}

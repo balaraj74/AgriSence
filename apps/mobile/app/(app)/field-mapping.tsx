@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Alert, Keyboard } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
-import { Plus, Pencil, Trash2 } from 'lucide-react-native';
+import { Plus, Pencil, Trash2, LocateFixed } from 'lucide-react-native';
 import MapView, { Polygon, Marker, Polyline } from 'react-native-maps';
 import { useTheme } from '../../src/theme';
 import { useAuth } from '../../src/hooks/useAuth';
+import { useLocationStore } from '../../src/store/location.store';
 import { Header } from '../../src/components/ui/Header';
 import { Button } from '../../src/components/ui/Button';
 import { Card, CardContent } from '../../src/components/ui/Card';
@@ -125,15 +126,20 @@ function useFieldForm(userId: string | undefined, onSaved: () => void) {
   const [isSaving, setIsSaving] = useState(false);
 
   const saveFieldRecord = async (fieldId: string | null, crops: Crop[]) => {
-    if (!userId || !fieldName.trim() || !surveyNumber.trim() || !village.trim() || coordinates.length < 3) {
-      Alert.alert('Error', 'Fill all details & draw at least 3 vertices.');
+    const trimmedName = fieldName.trim();
+    const trimmedSurvey = surveyNumber.trim();
+    const trimmedVillage = village.trim();
+    if (!userId || !trimmedName || !trimmedSurvey || !trimmedVillage || coordinates.length < 3) {
+      Alert.alert('Error', 'Fill all details & draw at least 3 vertices on the map.');
       return;
     }
     setIsSaving(true);
     try {
       const selectedCrop = crops.find((c) => c.id === cropId);
       const data = {
-        fieldName, surveyNumber, village,
+        fieldName: trimmedName,
+        surveyNumber: trimmedSurvey,
+        village: trimmedVillage,
         area: calculateArea(coordinates), perimeter: calculatePerimeter(coordinates),
         coordinates, centroid: calculateCentroid(coordinates),
         cropId: selectedCrop?.id ?? null, cropName: selectedCrop?.name ?? null,
@@ -141,8 +147,8 @@ function useFieldForm(userId: string | undefined, onSaved: () => void) {
       if (fieldId) await updateField(userId, fieldId, data);
       else await addField(userId, data);
       onSaved();
-    } catch {
-      Alert.alert('Error', 'Failed to save field.');
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Failed to save field.');
     } finally {
       setIsSaving(false);
     }
@@ -188,6 +194,7 @@ function useFieldScreenState(user: any, setFields: any, form: any, onChanged?: (
   };
 
   const handleMapPress = (e: any) => {
+    Keyboard.dismiss();
     if (isDrawing) {
       const { latitude, longitude } = e.nativeEvent.coordinate;
       form.setCoordinates((prev: any) => [...prev, { latitude, longitude }]);
@@ -255,6 +262,8 @@ export default function FieldMappingScreen() {
   const { colors, spacing } = useTheme();
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const gpsLocation = useLocationStore((s) => s.location);
+  const fetchGpsLocation = useLocationStore((s) => s.fetchLocation);
   const mapRef = useRef<MapView | null>(null);
   const { fields, crops, isLoading, refetch, setFields } = useFieldMappingData(user?.uid);
   const invalidateFieldQueries = useCallback(() => {
@@ -267,10 +276,20 @@ export default function FieldMappingScreen() {
   });
   const screen = useFieldScreenState(user, setFields, form, invalidateFieldQueries);
   const selectedField = fields.find((f) => f.id === screen.selectedFieldId);
-  const centerCoord = selectedField?.centroid ?? (fields[0]?.centroid) ?? { latitude: 20.5937, longitude: 78.9629 };
+  const centerCoord =
+    selectedField?.centroid ??
+    fields[0]?.centroid ??
+    gpsLocation ??
+    { latitude: 20.5937, longitude: 78.9629 };
 
   useEffect(() => {
-    if (fields.length > 0 && mapRef.current) {
+    if (!gpsLocation) {
+      fetchGpsLocation();
+    }
+  }, [gpsLocation, fetchGpsLocation]);
+
+  useEffect(() => {
+    if ((fields.length > 0 || gpsLocation) && mapRef.current) {
       mapRef.current.animateToRegion(
         {
           latitude: centerCoord.latitude,
@@ -281,7 +300,25 @@ export default function FieldMappingScreen() {
         400
       );
     }
-  }, [centerCoord.latitude, centerCoord.longitude, fields.length]);
+  }, [centerCoord.latitude, centerCoord.longitude, fields.length, gpsLocation]);
+
+  const handleCenterOnUser = async () => {
+    await fetchGpsLocation(true);
+    const latest = useLocationStore.getState().location;
+    if (latest && mapRef.current) {
+      mapRef.current.animateToRegion(
+        {
+          latitude: latest.latitude,
+          longitude: latest.longitude,
+          latitudeDelta: 0.008,
+          longitudeDelta: 0.008,
+        },
+        400
+      );
+    } else {
+      Alert.alert('Location Unavailable', 'Enable GPS permissions to center the map on your farm.');
+    }
+  };
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
@@ -292,6 +329,8 @@ export default function FieldMappingScreen() {
           style={{ flex: 1 }}
           initialRegion={{ latitude: centerCoord.latitude, longitude: centerCoord.longitude, latitudeDelta: 0.01, longitudeDelta: 0.01 }}
           mapType="hybrid"
+          showsUserLocation
+          showsMyLocationButton={false}
           onPress={screen.handleMapPress}
         >
           {!screen.isDrawing && fields.filter(f => f.coordinates.length >= 3).map((f) => (
@@ -307,16 +346,38 @@ export default function FieldMappingScreen() {
             <Marker key={idx} coordinate={coord} onPress={() => form.setCoordinates((prev) => prev.filter((_, i) => i !== idx))} />
           ))}
         </MapView>
+        <TouchableOpacity
+          onPress={handleCenterOnUser}
+          activeOpacity={0.85}
+          style={{
+            position: 'absolute',
+            top: 12,
+            right: 12,
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+            borderWidth: 1,
+            borderRadius: 22,
+            width: 44,
+            height: 44,
+            alignItems: 'center',
+            justifyContent: 'center',
+            elevation: 4,
+          }}
+        >
+          <LocateFixed size={20} color={colors.primary} />
+        </TouchableOpacity>
         <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, maxHeight: '45%', backgroundColor: colors.card, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: spacing[3], borderTopWidth: 1, borderColor: colors.border }}>
           {screen.isDrawing ? (
             <ScrollView keyboardShouldPersistTaps="handled">
-              <Text style={{ fontSize: 15, fontWeight: '700', color: colors.foreground, marginBottom: 8 }}>{screen.editingFieldId ? 'Edit Boundary' : 'Draw Boundary'} (Tap map; tap pin to delete)</Text>
+              <Text style={{ fontSize: 15, fontWeight: '700', color: colors.foreground, marginBottom: 4 }}>{screen.editingFieldId ? 'Edit Boundary' : 'Draw Boundary'} ({form.coordinates.length} pins)</Text>
+              <Text style={{ fontSize: 11, color: colors.mutedForeground, marginBottom: 8 }}>Tap the map above to drop pins (3+ required); tap a pin to remove it.</Text>
               <FormFields name={form.fieldName} setName={form.setFieldName} survey={form.surveyNumber} setSurvey={form.setSurveyNumber} village={form.village} setVillage={form.setVillage} crops={crops} cropId={form.cropId} setCropId={form.setCropId} />
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 }}>
                 <Text style={{ fontSize: 12, color: colors.mutedForeground }}>Area: <Text style={{ color: colors.primary, fontWeight: '600' }}>{calculateArea(form.coordinates).toFixed(2)} ac</Text></Text>
                 <Text style={{ fontSize: 12, color: colors.mutedForeground }}>Perimeter: <Text style={{ color: colors.primary, fontWeight: '600' }}>{calculatePerimeter(form.coordinates).toFixed(1)} m</Text></Text>
               </View>
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                <Button label="Undo" variant="outline" style={{ flex: 1 }} onPress={() => form.setCoordinates((prev) => prev.slice(0, -1))} disabled={form.isSaving || form.coordinates.length === 0} />
                 <Button label="Clear" variant="outline" style={{ flex: 1 }} onPress={() => form.setCoordinates([])} disabled={form.isSaving} />
                 <Button label="Cancel" variant="outline" style={{ flex: 1 }} onPress={() => screen.setIsDrawing(false)} disabled={form.isSaving} />
                 <Button label="Save" variant="default" style={{ flex: 1 }} onPress={() => form.saveFieldRecord(screen.editingFieldId, crops)} disabled={form.isSaving} />

@@ -1,240 +1,529 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
+  Keyboard,
   Pressable,
-  Platform,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTheme } from '../../../src/theme';
+import { useIsFocused } from '@react-navigation/native';
+import { StatusBar } from 'expo-status-bar';
+import * as Haptics from 'expo-haptics';
 import {
-  ClipboardList,
-  Sprout,
-  DollarSign,
-  TrendingUp,
-  MapPin,
-  FileText,
-  ChevronRight,
   BarChart3,
+  FileText,
+  IndianRupee,
+  Map as MapIcon,
+  Plus,
+  Scale,
+  Search,
+  Sprout,
+  X,
 } from 'lucide-react-native';
+import { useTheme } from '../../../src/theme';
+import { useI18n } from '../../../src/i18n';
+import { useAuth } from '../../../src/hooks/useAuth';
+import { useFarmerContext } from '../../../src/hooks/useFarmerContext';
+import {
+  AppHeader,
+  ContentCrossFade,
+  DraggableSheet,
+  EmptyState,
+  InlineError,
+  JournalCard,
+  LeafPullToRefresh,
+  MetricSkeleton,
+  OfflineBanner,
+  StaggerEntrance,
+  useJournalTextStyle,
+} from '../../../src/components/journal';
+
+interface RecordTileItem {
+  id: string;
+  title: string;
+  desc: string;
+  metricValue: string;
+  subtitleChip?: string;
+  href:
+    | '/(app)/crops'
+    | '/(app)/expenses'
+    | '/(app)/harvest'
+    | '/(app)/field-mapping'
+    | '/(app)/land-records'
+    | '/(app)/analytics';
+  icon: React.ReactNode;
+  isLarge?: boolean;
+}
 
 export default function RecordsHubScreen() {
   const router = useRouter();
-  const { colors, typography, spacing, colorScheme } = useTheme();
-  const insets = useSafeAreaInsets();
-  const isDark = colorScheme === 'dark';
+  const isFocused = useIsFocused();
+  const { user } = useAuth();
+  const { colors, isDark, spacing, borderRadius } = useTheme();
+  const { t } = useI18n();
+  const textStyle = useJournalTextStyle();
+  const scrollY = useSharedValue(0);
 
-  const recordCategories = [
-    {
-      title: 'Crops Management',
-      desc: 'Track planted dates, growth logs & notes',
-      icon: Sprout,
-      href: '/(app)/crops' as const,
-      color: '#10b981',
-    },
-    {
-      title: 'Expenses Tracker',
-      desc: 'Log seed, labor, equipment & fertilizer costs',
-      icon: DollarSign,
-      href: '/(app)/expenses' as const,
-      color: '#ef4444',
-    },
-    {
-      title: 'Harvest Records',
-      desc: 'Record total crop yields, units & sell notes',
-      icon: TrendingUp,
-      href: '/(app)/harvest' as const,
-      color: '#f59e0b',
-    },
-    {
-      title: 'Field Mapping',
-      desc: 'Draw boundary pins & size estimations via map',
-      icon: MapPin,
-      href: '/(app)/field-mapping' as const,
-      color: '#2563eb',
-    },
-    {
-      title: 'Land Records',
-      desc: 'Access legal titles, survey numbers & details',
-      icon: FileText,
-      href: '/(app)/land-records' as const,
-      color: '#8b5cf6',
-    },
-    {
-      title: 'Analytics',
-      desc: 'Visualise your farm performance metrics',
-      icon: BarChart3,
-      href: '/(app)/analytics' as const,
-      color: '#0ea5e9',
-    },
-  ];
+  const [searchQuery, setSearchQuery] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const [sheetVisible, setSheetVisible] = useState(false);
 
-  const cardBg = isDark ? '#141820' : '#ffffff';
-  const cardBorder = isDark ? '#1e2533' : '#f0f2f6';
-  const screenBg = isDark ? '#0f1117' : '#f4f6f9';
+  const {
+    data: context,
+    isLoading,
+    isError,
+    refetch,
+  } = useFarmerContext(user?.uid);
+
+  const onScroll = useAnimatedScrollHandler((event) => {
+    scrollY.value = event.contentOffset.y;
+  });
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await refetch();
+    setRefreshing(false);
+  };
+
+  const tiles: RecordTileItem[] = useMemo(() => {
+    const cropsCount = context?.crops.total ?? 0;
+    const activeCrops = context?.crops.active ?? 0;
+    const monthlySpend = context?.expenses.thisMonth ?? 0;
+    const harvestsCount = context?.harvests.total ?? 0;
+    const latestHarvest = context?.harvests.recentHarvests[0];
+    const fieldsCount = context?.fields.total ?? 0;
+    const fieldsArea = context?.fields.totalArea ?? 0;
+
+    return [
+      {
+        id: 'crops',
+        title: t('records.cropsTitle'),
+        desc: t('records.cropsDesc'),
+        metricValue: cropsCount > 0 ? String(cropsCount) : '—',
+        subtitleChip:
+          activeCrops > 0
+            ? t('records.cropsMetric', { count: activeCrops })
+            : undefined,
+        href: '/(app)/crops',
+        icon: <Sprout size={22} strokeWidth={1.75} color={colors.primary} />,
+        isLarge: true,
+      },
+      {
+        id: 'expenses',
+        title: t('records.expensesTitle'),
+        desc: t('records.expensesDesc'),
+        metricValue:
+          monthlySpend > 0
+            ? `₹${Math.round(monthlySpend).toLocaleString('en-IN')}`
+            : '—',
+        subtitleChip: t('home.monthlySpend'),
+        href: '/(app)/expenses',
+        icon: <IndianRupee size={22} strokeWidth={1.75} color={colors.primary} />,
+      },
+      {
+        id: 'harvest',
+        title: t('records.harvestTitle'),
+        desc: t('records.harvestDesc'),
+        metricValue: latestHarvest
+          ? `${latestHarvest.quantity} ${latestHarvest.unit}`
+          : harvestsCount > 0
+          ? String(harvestsCount)
+          : '—',
+        subtitleChip:
+          harvestsCount > 0
+            ? t('records.harvestMetric', { count: harvestsCount })
+            : undefined,
+        href: '/(app)/harvest',
+        icon: <Scale size={22} strokeWidth={1.75} color={colors.primary} />,
+      },
+      {
+        id: 'fields',
+        title: t('records.fieldsTitle'),
+        desc: t('records.fieldsDesc'),
+        metricValue: fieldsCount > 0 ? String(fieldsCount) : '—',
+        subtitleChip:
+          fieldsArea > 0
+            ? `${fieldsArea.toFixed(1)} ${t('common.acresShort')}`
+            : undefined,
+        href: '/(app)/field-mapping',
+        icon: <MapIcon size={22} strokeWidth={1.75} color={colors.primary} />,
+      },
+      {
+        id: 'land',
+        title: t('records.landTitle'),
+        desc: t('records.landDesc'),
+        metricValue: fieldsCount > 0 ? String(fieldsCount) : '—',
+        subtitleChip: t('records.landMetric'),
+        href: '/(app)/land-records',
+        icon: <FileText size={22} strokeWidth={1.75} color={colors.primary} />,
+      },
+      {
+        id: 'analytics',
+        title: t('records.analyticsTitle'),
+        desc: t('records.analyticsDesc'),
+        metricValue:
+          context && context.diagnoses.total > 0
+            ? `${context.diagnoses.healthScore}%`
+            : '—',
+        subtitleChip: t('records.analyticsMetric'),
+        href: '/(app)/analytics',
+        icon: <BarChart3 size={22} strokeWidth={1.75} color={colors.primary} />,
+        isLarge: true,
+      },
+    ];
+  }, [colors.primary, context, t]);
+
+  const filteredTiles = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return tiles;
+    return tiles.filter(
+      (item) =>
+        item.title.toLowerCase().includes(q) ||
+        item.desc.toLowerCase().includes(q)
+    );
+  }, [searchQuery, tiles]);
+
+  const hasCachedError = isError && !!context;
+  const hasBlockingError = isError && !context;
+
+  const openCategory = (href: RecordTileItem['href']) => {
+    setSheetVisible(false);
+    router.push(href);
+  };
+
+  const addHeaderButton = (
+    <Pressable
+      onPress={() => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        setSheetVisible(true);
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={t('records.addRecord')}
+      style={({ pressed }) => [
+        styles.headerAddBtn,
+        {
+          backgroundColor: pressed ? colors.primaryPressed : colors.primary,
+          borderRadius: borderRadius.pill,
+        },
+      ]}
+    >
+      <Plus size={16} strokeWidth={2.2} color={colors.onPrimary} />
+      <Text style={[textStyle('label'), { color: colors.onPrimary }]} numberOfLines={1}>
+        {t('common.add')}
+      </Text>
+    </Pressable>
+  );
 
   return (
-    <View style={[styles.safe, { backgroundColor: screenBg }]}>
-      {/* ── Header ────────────────────────────────────────────────────── */}
-      <View style={[styles.header, { backgroundColor: screenBg, paddingTop: insets.top + 10 }]}>
-        <View style={styles.headerTitleRow}>
-          <View style={[styles.headerIconBox, { backgroundColor: '#10b98115' }]}>
-            <ClipboardList size={24} color="#10b981" />
-          </View>
-          <View>
-            <Text
-              style={[
-                styles.headerTitle,
-                { color: colors.foreground, fontFamily: typography.fontFamily.sansBold },
-              ]}
-            >
-              Farm Records
-            </Text>
-            <Text
-              style={[
-                styles.headerSubtitle,
-                { color: colors.mutedForeground, fontFamily: typography.fontFamily.sans },
-              ]}
-            >
-              Log, measure, and analyze activities
-            </Text>
-          </View>
-        </View>
-      </View>
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <LinearGradient
+        pointerEvents="none"
+        colors={
+          isDark
+            ? ['rgba(30, 74, 48, 0.55)', 'rgba(10, 31, 19, 0)']
+            : ['rgba(31, 107, 59, 0.08)', 'rgba(246, 245, 240, 0)']
+        }
+        style={styles.ambientGlow}
+      />
 
-      <ScrollView
+      {isFocused && (
+        <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor="transparent" translucent />
+      )}
+
+      <AppHeader
+        title={t('records.title')}
+        subtitle={t('records.subtitle')}
+        rightAction={addHeaderButton}
+        scrollY={scrollY}
+      />
+
+      <Animated.ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120, paddingTop: 8, gap: 12 }}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
+        contentContainerStyle={[
+          styles.content,
+          { paddingHorizontal: spacing.screenPadding },
+        ]}
       >
-        {recordCategories.map((item, idx) => (
-          <Pressable
-            key={idx}
-            onPress={() => router.push(item.href)}
-            android_ripple={{ color: `${item.color}15`, borderless: false }}
-            style={({ pressed }) => ({
-              borderRadius: 18,
-              opacity: pressed ? 0.88 : 1,
-              transform: [{ scale: pressed ? 0.98 : 1 }],
-            })}
+        <LeafPullToRefresh refreshing={refreshing} />
+
+        {hasCachedError ? <OfflineBanner /> : null}
+
+        {/* Search Field */}
+        <StaggerEntrance index={0}>
+          <View
+            style={[
+              styles.searchWrap,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                borderRadius: borderRadius.pill,
+              },
+            ]}
           >
-            <View
-              style={[
-                styles.glassCard,
-                {
-                  backgroundColor: cardBg,
-                  borderColor: cardBorder,
-                  ...Platform.select({
-                    ios: {
-                      shadowColor: '#000',
-                      shadowOffset: { width: 0, height: 2 },
-                      shadowOpacity: isDark ? 0 : 0.07,
-                      shadowRadius: 10,
-                    },
-                    android: { elevation: isDark ? 0 : 3 },
-                  }),
-                },
-              ]}
+            <Search size={18} strokeWidth={1.75} color={colors.inkSecondary} />
+            <TextInput
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder={t('records.searchPlaceholder')}
+              placeholderTextColor={colors.inkTertiary}
+              returnKeyType="search"
+              onSubmitEditing={() => Keyboard.dismiss()}
+              accessibilityLabel={t('records.searchPlaceholder')}
+              style={[textStyle('body'), styles.searchInput, { color: colors.ink }]}
+            />
+            {searchQuery.length > 0 ? (
+              <Pressable
+                onPress={() => setSearchQuery('')}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel={t('common.clear')}
+              >
+                <X size={16} strokeWidth={1.75} color={colors.inkSecondary} />
+              </Pressable>
+            ) : null}
+          </View>
+        </StaggerEntrance>
+
+        {/* Bento Grid */}
+        <StaggerEntrance index={1}>
+          {hasBlockingError ? (
+            <InlineError message={t('common.errorGeneric')} onRetry={() => refetch()} />
+          ) : (
+            <ContentCrossFade
+              loading={isLoading}
+              skeleton={
+                <View style={styles.bentoGrid}>
+                  <MetricSkeleton style={styles.largeTile} />
+                  <MetricSkeleton style={styles.smallTile} />
+                  <MetricSkeleton style={styles.smallTile} />
+                  <MetricSkeleton style={styles.smallTile} />
+                  <MetricSkeleton style={styles.smallTile} />
+                </View>
+              }
             >
-              <View style={styles.cardRow}>
-                <View style={[styles.iconBox, { backgroundColor: `${item.color}15` }]}>
-                  <item.icon size={24} color={item.color} />
+              {filteredTiles.length === 0 ? (
+                <EmptyState
+                  illustration="journal"
+                  title={t('records.title')}
+                  description={t('records.noSearchMatch')}
+                  actionLabel={t('common.reset')}
+                  onActionPress={() => setSearchQuery('')}
+                />
+              ) : (
+                <View style={styles.bentoGrid}>
+                  {filteredTiles.map((item) => {
+                    const isWide = item.isLarge && !searchQuery.trim();
+                    return (
+                      <JournalCard
+                        key={item.id}
+                        onPress={() => openCategory(item.href)}
+                        accessibilityLabel={`${item.title} ${item.metricValue}`}
+                        style={isWide ? styles.largeTile : styles.smallTile}
+                      >
+                        <View style={styles.tileInner}>
+                          <View style={styles.tileTopRow}>
+                            <View
+                              style={[
+                                styles.tileIconBox,
+                                {
+                                  backgroundColor: colors.primarySoft,
+                                  borderColor: isDark
+                                    ? 'rgba(118, 189, 59, 0.35)'
+                                    : 'rgba(31, 107, 59, 0.14)',
+                                  borderRadius: borderRadius.pill,
+                                },
+                              ]}
+                            >
+                              {item.icon}
+                            </View>
+                            <Text
+                              style={[
+                                textStyle('metric'),
+                                {
+                                  color: colors.ink,
+                                  fontSize: isWide ? 32 : 24,
+                                  lineHeight: isWide ? 36 : 28,
+                                },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {item.metricValue}
+                            </Text>
+                          </View>
+
+                          <View style={styles.tileBody}>
+                            <Text
+                              style={[textStyle('bodyStrong'), { color: colors.ink }]}
+                              numberOfLines={1}
+                            >
+                              {item.title}
+                            </Text>
+                            <Text
+                              style={[
+                                textStyle('caption'),
+                                { color: colors.inkSecondary, marginTop: 2 },
+                              ]}
+                              numberOfLines={2}
+                            >
+                              {item.desc}
+                            </Text>
+                          </View>
+
+                          {item.subtitleChip ? (
+                            <View
+                              style={[
+                                styles.footerPill,
+                                {
+                                  backgroundColor: colors.surfaceMuted,
+                                  borderColor: colors.border,
+                                  borderRadius: borderRadius.pill,
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  textStyle('caption'),
+                                  { color: colors.inkSecondary, fontWeight: '600' },
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {item.subtitleChip}
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+                      </JournalCard>
+                    );
+                  })}
                 </View>
-                <View style={styles.cardTextContent}>
-                  <Text
-                    style={[
-                      styles.cardTitle,
-                      { color: colors.foreground, fontFamily: typography.fontFamily.sansSemiBold },
-                    ]}
-                  >
-                    {item.title}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.cardDesc,
-                      { color: colors.mutedForeground, fontFamily: typography.fontFamily.sans },
-                    ]}
-                  >
-                    {item.desc}
-                  </Text>
-                </View>
-                <View style={[styles.chevronBox, { backgroundColor: isDark ? '#1a2030' : '#f4f6f9' }]}>
-                  <ChevronRight size={16} color={colors.mutedForeground} />
-                </View>
-              </View>
-            </View>
-          </Pressable>
-        ))}
-      </ScrollView>
+              )}
+            </ContentCrossFade>
+          )}
+        </StaggerEntrance>
+      </Animated.ScrollView>
+
+      {/* Draggable Bottom Sheet for 6 Record Types */}
+      <DraggableSheet
+        visible={sheetVisible}
+        onClose={() => setSheetVisible(false)}
+        title={t('records.chooseRecordType')}
+      >
+        <View style={styles.sheetList}>
+          {tiles.map((item) => (
+            <JournalCard
+              key={item.id}
+              variant="list"
+              title={item.title}
+              description={item.desc}
+              icon={item.icon}
+              trailingValue={item.metricValue}
+              onPress={() => openCategory(item.href)}
+            />
+          ))}
+        </View>
+      </DraggableSheet>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: {
+  screen: {
     flex: 1,
   },
-  header: {
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+  ambientGlow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 240,
   },
-  headerTitleRow: {
+  headerAddBtn: {
+    minHeight: 40,
+    minWidth: 76,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  content: {
+    paddingTop: 10,
+    paddingBottom: 40,
+    gap: 16,
+  },
+  searchWrap: {
+    minHeight: 48,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  searchInput: {
+    flex: 1,
+    paddingVertical: 8,
+  },
+  bentoGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 12,
   },
-  headerIconBox: {
-    width: 46,
-    height: 46,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
+  largeTile: {
+    width: '100%',
   },
-  headerTitle: {
-    fontSize: 22,
-    letterSpacing: -0.4,
+  smallTile: {
+    width: '48%',
+    flexGrow: 1,
+    minHeight: 176,
   },
-  headerSubtitle: {
-    fontSize: 13,
-    marginTop: 1,
+  tileInner: {
+    flex: 1,
+    justifyContent: 'space-between',
+    gap: 10,
   },
-  glassCard: {
-    borderRadius: 18,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  cardRow: {
+  tileTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 14,
-    gap: 14,
+    justifyContent: 'space-between',
+    gap: 8,
   },
-  iconBox: {
-    width: 50,
-    height: 50,
-    borderRadius: 14,
-    justifyContent: 'center',
+  tileIconBox: {
+    width: 44,
+    height: 44,
+    borderWidth: 1,
     alignItems: 'center',
-    flexShrink: 0,
-  },
-  cardTextContent: {
-    flex: 1,
-  },
-  cardTitle: {
-    fontSize: 15,
-    marginBottom: 2,
-  },
-  cardDesc: {
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  chevronBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
     justifyContent: 'center',
-    alignItems: 'center',
+  },
+  tileBody: {
+    gap: 2,
+  },
+  footerPill: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  sheetList: {
+    gap: 10,
   },
 });

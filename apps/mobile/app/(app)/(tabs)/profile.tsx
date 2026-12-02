@@ -1,98 +1,92 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
   Alert,
-  Platform,
   Image,
-  Switch,
-  Modal,
-  TextInput,
   Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
 } from 'react-native';
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from 'react-native-reanimated';
+import LinearGradient from 'react-native-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as LocalAuthentication from 'expo-local-authentication';
-import { useTheme } from '../../../src/theme';
+import * as Haptics from 'expo-haptics';
+import {
+  Bell,
+  BookOpen,
+  CircleHelp,
+  Globe,
+  Layers,
+  LogOut,
+  Mail,
+  Pen,
+  Phone,
+  Shield,
+  Sprout,
+  Sun,
+  User,
+} from 'lucide-react-native';
+import { useTheme, type AppLocale } from '../../../src/theme';
+import { useI18n } from '../../../src/i18n';
 import { useAuth } from '../../../src/hooks/useAuth';
 import { useDashboardStats } from '../../../src/hooks/useFarmerContext';
 import {
+  sendPasswordReset,
   signOut,
   updateUserDisplayName,
-  sendPasswordReset,
 } from '../../../src/services/auth';
 import { useAuthStore } from '../../../src/store/auth.store';
 import { queryClient } from '../../_layout';
 import {
-  LogOut,
-  Moon,
-  Sun,
-  Shield,
-  Bell,
-  ChevronRight,
-  BookOpen,
-  Phone,
-  CircleHelp as HelpCircle,
-  Pen as Edit3,
-  X,
-  Mail,
-} from 'lucide-react-native';
+  AppHeader,
+  AppLogo,
+  DraggableSheet,
+  IconButton,
+  JournalCard,
+  PrimaryButton,
+  SecondaryButton,
+  SectionHeader,
+  SegmentedControl,
+  StaggerEntrance,
+  useJournalTextStyle,
+} from '../../../src/components/journal';
 
 const NOTIF_STORAGE_KEY = '@agrisence/notifications';
 const BIOMETRIC_STORAGE_KEY = '@agrisence/biometric_lock';
 
-function getCurrentSeason(): string {
+type SeasonKey = 'kharif' | 'rabi' | 'zaid';
+
+function getCurrentSeasonKey(): SeasonKey {
   const month = new Date().getMonth() + 1;
-  if (month >= 6 && month <= 10) return 'Kharif';
-  if (month >= 11 || month <= 2) return 'Rabi';
-  return 'Zaid';
+  if (month >= 6 && month <= 10) return 'kharif';
+  if (month >= 11 || month <= 2) return 'rabi';
+  return 'zaid';
 }
 
-// ─── Initials Avatar ──────────────────────────────────────────────────────────
-function InitialsAvatar({ name, size = 80 }: { name: string; size?: number }) {
+function getInitials(name: string): string {
   const cleanName = (name || 'Farmer').trim();
   const parts = cleanName.split(/\s+/).filter(Boolean);
-  let initials = '';
   if (parts.length >= 2 && parts[0] && parts[parts.length - 1]) {
     const firstChar = parts[0][0] || '';
     const lastChar = parts[parts.length - 1]![0] || '';
-    initials = `${firstChar}${lastChar}`.toUpperCase();
-  } else if (parts[0]) {
-    initials = parts[0].slice(0, 2).toUpperCase();
-  } else {
-    initials = 'FA';
+    return `${firstChar}${lastChar}`.toUpperCase();
   }
-  return (
-    <View
-      style={[
-        initialsStyles.container,
-        { width: size, height: size, borderRadius: size / 2 },
-      ]}
-    >
-      <Text style={[initialsStyles.text, { fontSize: size * 0.32 }]}>
-        {initials}
-      </Text>
-    </View>
-  );
+  if (parts[0]) {
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  return 'FA';
 }
 
-const initialsStyles = StyleSheet.create({
-  container: {
-    backgroundColor: '#ff7a00',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  text: {
-    color: '#fff',
-    fontWeight: '700',
-  },
-});
-
-// ─── Screen ───────────────────────────────────────────────────────────────────
 type ProfileModalType =
   | null
   | 'editProfile'
@@ -106,15 +100,29 @@ export default function ProfileScreen() {
   const { user } = useAuth();
   const setUser = useAuthStore((s) => s.setUser);
   const { stats } = useDashboardStats(user?.uid);
-  const { colors, typography, colorScheme, toggleTheme } = useTheme();
+  const {
+    appearanceMode,
+    setAppearanceMode,
+    colors,
+    borderRadius,
+    elevation,
+    isDark,
+  } = useTheme();
+  const { locale, setLocale, t } = useI18n();
+  const textStyle = useJournalTextStyle();
+  const insets = useSafeAreaInsets();
+  const scrollY = useSharedValue(0);
+
+  const onScroll = useAnimatedScrollHandler((event) => {
+    scrollY.value = event.contentOffset.y;
+  });
+
   const [signingOut, setSigningOut] = useState(false);
   const [activeModal, setActiveModal] = useState<ProfileModalType>(null);
 
-  // Edit profile state
   const [editName, setEditName] = useState(user?.displayName ?? '');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
 
-  // Notification preferences
   const [notifPrefs, setNotifPrefs] = useState({
     weatherAlerts: true,
     diseaseAlerts: true,
@@ -122,13 +130,13 @@ export default function ProfileScreen() {
     cropReminders: true,
   });
 
-  // Biometric lock state
   const [biometricEnabled, setBiometricEnabled] = useState(false);
   const [biometricSupported, setBiometricSupported] = useState(false);
 
-  useEffect(() => {
+  const openEditProfile = () => {
     setEditName(user?.displayName ?? '');
-  }, [user?.displayName]);
+    setActiveModal('editProfile');
+  };
 
   useEffect(() => {
     AsyncStorage.getItem(NOTIF_STORAGE_KEY)
@@ -164,7 +172,7 @@ export default function ProfileScreen() {
       if (!biometricSupported) {
         Alert.alert(
           'Unavailable',
-          'No enrolled fingerprint or biometric hardware detected on this device.'
+          'No enrolled fingerprint or biometric hardware detected on this device.',
         );
         return;
       }
@@ -190,8 +198,10 @@ export default function ProfileScreen() {
       }
       setActiveModal(null);
       Alert.alert('Saved', 'Profile name updated successfully.');
-    } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Could not update profile.');
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : 'Could not update profile.';
+      Alert.alert('Error', message);
     } finally {
       setIsSavingProfile(false);
     }
@@ -205,515 +215,671 @@ export default function ProfileScreen() {
     try {
       await sendPasswordReset(user.email);
       Alert.alert('Email Sent', `A password reset link was sent to ${user.email}.`);
-    } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Failed to send reset email.');
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : 'Failed to send reset email.';
+      Alert.alert('Error', message);
     }
   };
 
-  const isDark = colorScheme === 'dark';
-  const insets = useSafeAreaInsets();
-
-  const displayName = user?.displayName ?? 'Farmer Partner';
-  const hasPhoto = !!user?.photoURL;
-
   const handleSignOut = () => {
-    Alert.alert(
-      'Sign Out',
-      'Are you sure you want to sign out?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Sign Out',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              setSigningOut(true);
-              queryClient.clear();
-              await signOut();
-              router.replace('/(auth)');
-            } catch (error) {
-              console.error('Failed to sign out:', error);
-              Alert.alert('Error', 'Failed to sign out. Please try again.');
-            } finally {
-              setSigningOut(false);
-            }
-          },
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    Alert.alert(t('profile.signOut'), t('profile.signOutConfirm'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('profile.signOut'),
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            setSigningOut(true);
+            queryClient.clear();
+            await signOut();
+            router.replace('/(auth)');
+          } catch (error) {
+            console.error('Failed to sign out:', error);
+            Alert.alert('Error', 'Failed to sign out. Please try again.');
+          } finally {
+            setSigningOut(false);
+          }
         },
-      ],
-    );
+      },
+    ]);
   };
 
-  const profileOptions = [
-    {
-      title: 'Notifications',
-      desc: 'Weather, disease & mandi alerts',
-      icon: Bell,
-      color: '#ff7a00',
-      onPress: () => setActiveModal('notifications'),
-    },
-    {
-      title: 'Privacy & Security',
-      desc: biometricEnabled ? 'Biometric lock active' : 'Biometrics & password reset',
-      icon: Shield,
-      color: '#8b5cf6',
-      onPress: () => setActiveModal('security'),
-    },
-    {
-      title: 'Farming Guide',
-      desc: 'Seasonal cultivation handbook',
-      icon: BookOpen,
-      color: '#10b981',
-      onPress: () => setActiveModal('guide'),
-    },
-    {
-      title: 'Support & Help',
-      desc: 'FAQs and direct support',
-      icon: HelpCircle,
-      color: '#2563eb',
-      onPress: () => setActiveModal('support'),
-    },
-    {
-      title: 'Contact AgriSence',
-      desc: 'balarajr483@gmail.com • +91 8431206594',
-      icon: Phone,
-      color: '#d97706',
-      onPress: () =>
-        Alert.alert('Contact AgriSence', 'Phone: +91 8431206594\nEmail: balarajr483@gmail.com', [
-          { text: 'Call', onPress: () => Linking.openURL('tel:+918431206594').catch(() => {}) },
-          { text: 'Email', onPress: () => Linking.openURL('mailto:balarajr483@gmail.com').catch(() => {}) },
-          { text: 'Close', style: 'cancel' },
-        ]),
-    },
-  ];
+  const displayName = user?.displayName ?? 'Farmer';
+  const hasPhoto = Boolean(user?.photoURL);
+  const seasonKey = getCurrentSeasonKey();
+  const seasonLabel = t(`seasons.${seasonKey}`);
 
-  // Light glassmorphic card background
-  const glassCardBg = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.85)';
-  const glassBorder = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.06)';
+  const modalTitle =
+    activeModal === 'editProfile'
+      ? t('profile.editProfile')
+      : activeModal === 'notifications'
+      ? t('profile.notifications')
+      : activeModal === 'security'
+      ? t('profile.security')
+      : activeModal === 'guide'
+      ? t('profile.guide')
+      : activeModal === 'support'
+      ? t('profile.support')
+      : undefined;
+
+  const glassBg = isDark ? 'rgba(19, 43, 29, 0.78)' : 'rgba(255, 255, 255, 0.82)';
+  const glassBorder = isDark
+    ? 'rgba(255, 255, 255, 0.14)'
+    : 'rgba(220, 214, 198, 0.92)';
+  const glassSheen = isDark
+    ? ['rgba(255, 255, 255, 0.08)', 'rgba(255, 255, 255, 0.01)']
+    : ['rgba(255, 255, 255, 0.95)', 'rgba(246, 245, 240, 0.55)'];
 
   return (
-    <View style={[styles.safe, { backgroundColor: isDark ? '#0f1117' : '#f4f6f9' }]}>
-      {/* ── Header ──────────────────────────────────────────────────────── */}
-      <View style={[styles.header, { backgroundColor: isDark ? '#0f1117' : '#f4f6f9', paddingTop: insets.top + 10 }]}>
-        <Text
-          style={[
-            styles.headerTitle,
-            { color: colors.foreground, fontFamily: typography.fontFamily.sansBold },
-          ]}
-        >
-          My Profile
-        </Text>
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => {
-            setEditName(user?.displayName ?? '');
-            setActiveModal('editProfile');
-          }}
-          style={[styles.editBtn, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.04)' }]}
-        >
-          <Edit3 size={18} color={colors.mutedForeground} />
-        </TouchableOpacity>
-      </View>
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <LinearGradient
+        pointerEvents="none"
+        colors={
+          isDark
+            ? ['rgba(30, 74, 48, 0.55)', 'rgba(10, 31, 19, 0)']
+            : ['rgba(31, 107, 59, 0.08)', 'rgba(246, 245, 240, 0)']
+        }
+        style={styles.ambientGlow}
+      />
 
-      <ScrollView
+      <AppHeader title={t('profile.title')} scrollY={scrollY} />
+
+      <Animated.ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120, paddingTop: 8 }}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom, 24) + 32 },
+        ]}
       >
-        {/* ── Hero User Card ───────────────────────────────────────────── */}
-        <View
-          style={[
-            styles.heroCard,
-            {
-              backgroundColor: glassCardBg,
-              borderColor: glassBorder,
-              ...Platform.select({
-                ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.08, shadowRadius: 16 },
-                android: { elevation: 4 },
-              }),
-            },
-          ]}
-        >
-          <View style={styles.heroTop}>
-            {/* Avatar */}
-            <View style={[styles.avatarRing, { borderColor: '#ff7a00' }]}>
-              {hasPhoto ? (
-                <Image source={{ uri: user!.photoURL! }} style={styles.avatarImg} />
-              ) : (
-                <InitialsAvatar name={displayName} size={76} />
-              )}
-            </View>
-            {/* Info */}
-            <View style={styles.heroInfo}>
-              <Text
-                style={[styles.userName, { color: colors.foreground, fontFamily: typography.fontFamily.sansBold }]}
-              >
-                {displayName}
-              </Text>
-              <Text
-                style={[styles.userEmail, { color: colors.mutedForeground, fontFamily: typography.fontFamily.sans }]}
-              >
-                {user?.email ?? 'farmer@agrisence.org'}
-              </Text>
-              <View style={[styles.badge, { backgroundColor: '#ff7a0018', borderColor: '#ff7a0030' }]}>
-                <View style={styles.greenDot} />
-                <Text style={[styles.badgeText, { fontFamily: typography.fontFamily.sansMedium, color: '#ff7a00' }]}>
-                  Active Farmer
-                </Text>
-              </View>
-            </View>
-          </View>
-
-          {/* Stats row */}
-          <View style={[styles.statsRow, { borderTopColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}>
-            {[
-              { label: 'Fields', value: String(stats?.totalFields ?? 0) },
-              { label: 'Crops', value: String(stats?.activeCrops ?? 0) },
-              { label: 'Season', value: getCurrentSeason() },
-            ].map((s, i, arr) => (
+        {/* Profile Identity Header Card */}
+        <StaggerEntrance index={0}>
+          <View
+            style={[
+              styles.heroCard,
+              {
+                backgroundColor: glassBg,
+                borderColor: glassBorder,
+                borderRadius: borderRadius.card,
+                ...(isDark ? {} : elevation.card),
+              },
+            ]}
+          >
+            <LinearGradient
+              pointerEvents="none"
+              colors={glassSheen}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={styles.heroTop}>
               <View
-                key={s.label}
                 style={[
-                  styles.statItem,
-                  i < arr.length - 1 && {
-                    borderRightWidth: 1,
-                    borderRightColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
+                  styles.avatarRing,
+                  {
+                    backgroundColor: colors.primarySoft,
+                    borderColor: colors.primary,
                   },
                 ]}
               >
-                <Text style={[styles.statValue, { color: colors.foreground, fontFamily: typography.fontFamily.sansBold }]}>
-                  {s.value}
-                </Text>
-                <Text style={[styles.statLabel, { color: colors.mutedForeground, fontFamily: typography.fontFamily.sans }]}>
-                  {s.label}
-                </Text>
-              </View>
-            ))}
-          </View>
-        </View>
-
-        {/* ── Theme Toggle Card ────────────────────────────────────────── */}
-        <View
-          style={[
-            styles.glassCard,
-            {
-              backgroundColor: glassCardBg,
-              borderColor: glassBorder,
-              marginTop: 16,
-              ...Platform.select({
-                ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 10 },
-                android: { elevation: 3 },
-              }),
-            },
-          ]}
-        >
-          <View style={styles.themeRow}>
-            <View style={[styles.themeIconBox, { backgroundColor: isDark ? '#1e2a3a' : '#fff3e6' }]}>
-              {isDark ? (
-                <Moon size={20} color="#60a5fa" />
-              ) : (
-                <Sun size={20} color="#ff7a00" />
-              )}
-            </View>
-            <View style={{ flex: 1, marginLeft: 14 }}>
-              <Text style={[styles.settingTitle, { color: colors.foreground, fontFamily: typography.fontFamily.sansSemiBold }]}>
-                {isDark ? 'Dark Mode' : 'Light Mode'}
-              </Text>
-              <Text style={[styles.settingDesc, { color: colors.mutedForeground, fontFamily: typography.fontFamily.sans }]}>
-                Switch visual appearance
-              </Text>
-            </View>
-            <Switch
-              value={isDark}
-              onValueChange={toggleTheme}
-              trackColor={{ false: '#e5e7eb', true: '#374151' }}
-              thumbColor={isDark ? '#60a5fa' : '#ff7a00'}
-            />
-          </View>
-        </View>
-
-        {/* ── Settings List ─────────────────────────────────────────────── */}
-        <View
-          style={[
-            styles.glassCard,
-            {
-              backgroundColor: glassCardBg,
-              borderColor: glassBorder,
-              marginTop: 16,
-              overflow: 'hidden',
-              ...Platform.select({
-                ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 10 },
-                android: { elevation: 3 },
-              }),
-            },
-          ]}
-        >
-          {profileOptions.map((item, idx) => (
-            <TouchableOpacity
-              key={idx}
-              style={[
-                styles.optionRow,
-                idx > 0 && {
-                  borderTopWidth: 1,
-                  borderTopColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)',
-                },
-              ]}
-              onPress={item.onPress}
-              activeOpacity={0.65}
-            >
-              <View style={[styles.optionIconBox, { backgroundColor: `${item.color}15` }]}>
-                <item.icon size={20} color={item.color} />
-              </View>
-              <View style={styles.optionText}>
-                <Text style={[styles.optionName, { color: colors.foreground, fontFamily: typography.fontFamily.sansSemiBold }]}>
-                  {item.title}
-                </Text>
-                <Text style={[styles.optionDesc, { color: colors.mutedForeground, fontFamily: typography.fontFamily.sans }]}>
-                  {item.desc}
-                </Text>
-              </View>
-              <ChevronRight size={18} color={colors.mutedForeground} />
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {/* ── App Info ─────────────────────────────────────────────────── */}
-        <Text style={[styles.versionText, { color: colors.mutedForeground, fontFamily: typography.fontFamily.sans }]}>
-          AgriSence v1.0.0 — Made with 💚 for Indian Farmers
-        </Text>
-
-        {/* ── Sign Out Button ──────────────────────────────────────────── */}
-        <TouchableOpacity
-          style={[
-            styles.signOutBtn,
-            {
-              backgroundColor: isDark ? 'rgba(239,68,68,0.12)' : 'rgba(220,38,38,0.08)',
-              borderColor: isDark ? 'rgba(239,68,68,0.3)' : 'rgba(220,38,38,0.2)',
-            },
-          ]}
-          onPress={handleSignOut}
-          activeOpacity={0.7}
-          disabled={signingOut}
-        >
-          <LogOut size={20} color="#dc2626" />
-          <Text style={[styles.signOutText, { fontFamily: typography.fontFamily.sansSemiBold }]}>
-            {signingOut ? 'Signing out...' : 'Sign Out'}
-          </Text>
-        </TouchableOpacity>
-      </ScrollView>
-
-      {/* ── Profile Modals ─────────────────────────────────────────────── */}
-      <Modal
-        visible={activeModal !== null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setActiveModal(null)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View
-            style={[
-              styles.modalCard,
-              { backgroundColor: isDark ? '#141820' : '#ffffff', borderColor: glassBorder },
-            ]}
-          >
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.foreground, fontFamily: typography.fontFamily.sansBold }]}>
-                {activeModal === 'editProfile' && 'Edit Profile'}
-                {activeModal === 'notifications' && 'Notification Preferences'}
-                {activeModal === 'security' && 'Privacy & Security'}
-                {activeModal === 'guide' && 'Seasonal Farming Guide'}
-                {activeModal === 'support' && 'Support & Help'}
-              </Text>
-              <TouchableOpacity onPress={() => setActiveModal(null)} style={styles.modalCloseBtn}>
-                <X size={20} color={colors.mutedForeground} />
-              </TouchableOpacity>
-            </View>
-
-            {activeModal === 'editProfile' && (
-              <View style={{ gap: 14 }}>
-                <Text style={[styles.modalLabel, { color: colors.mutedForeground }]}>Display Name</Text>
-                <TextInput
-                  value={editName}
-                  onChangeText={setEditName}
-                  placeholder="Enter your name"
-                  placeholderTextColor={colors.mutedForeground}
-                  style={[
-                    styles.modalInput,
-                    { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
-                  ]}
-                />
-                <TouchableOpacity
-                  onPress={handleSaveProfile}
-                  disabled={isSavingProfile}
-                  style={[styles.modalPrimaryBtn, { backgroundColor: '#ff7a00' }]}
-                >
-                  <Text style={styles.modalPrimaryBtnText}>
-                    {isSavingProfile ? 'Saving...' : 'Save Changes'}
+                {hasPhoto ? (
+                  <Image
+                    source={{ uri: user?.photoURL ?? undefined }}
+                    style={styles.avatarImg}
+                  />
+                ) : (
+                  <Text
+                    style={[
+                      textStyle('title2'),
+                      { color: colors.primary, fontWeight: '700' },
+                    ]}
+                  >
+                    {getInitials(displayName)}
                   </Text>
-                </TouchableOpacity>
+                )}
               </View>
-            )}
 
-            {activeModal === 'notifications' && (
-              <View style={{ gap: 14 }}>
-                {[
-                  { key: 'weatherAlerts' as const, label: 'Weather & Rain Warnings' },
-                  { key: 'diseaseAlerts' as const, label: 'Crop Disease Outbreak Alerts' },
-                  { key: 'marketAlerts' as const, label: 'Mandi Price Alerts' },
-                  { key: 'cropReminders' as const, label: 'Crop Calendar Task Reminders' },
-                ].map((item) => (
-                  <View key={item.key} style={styles.modalSwitchRow}>
-                    <Text style={{ color: colors.foreground, flex: 1, fontFamily: typography.fontFamily.sansMedium }}>
-                      {item.label}
-                    </Text>
-                    <Switch
-                      value={notifPrefs[item.key]}
-                      onValueChange={(v) => updateNotifPref(item.key, v)}
-                      trackColor={{ false: '#d1d5db', true: '#ff7a00' }}
-                      thumbColor="#ffffff"
-                    />
-                  </View>
-                ))}
-              </View>
-            )}
-
-            {activeModal === 'security' && (
-              <View style={{ gap: 16 }}>
-                <View style={styles.modalSwitchRow}>
-                  <View style={{ flex: 1, paddingRight: 12 }}>
-                    <Text style={{ color: colors.foreground, fontFamily: typography.fontFamily.sansSemiBold }}>
-                      Biometric App Lock
-                    </Text>
-                    <Text style={{ color: colors.mutedForeground, fontSize: 12, marginTop: 2 }}>
-                      {biometricSupported
-                        ? 'Use fingerprint / face unlock before opening sensitive actions'
-                        : 'Enroll biometrics in device Settings to enable'}
-                    </Text>
-                  </View>
-                  <Switch
-                    value={biometricEnabled}
-                    onValueChange={handleToggleBiometric}
-                    trackColor={{ false: '#d1d5db', true: '#8b5cf6' }}
-                    thumbColor="#ffffff"
+              <View style={styles.heroInfo}>
+                <View style={styles.nameRow}>
+                  <Text
+                    style={[textStyle('title2'), { color: colors.ink, flex: 1 }]}
+                    numberOfLines={2}
+                  >
+                    {displayName}
+                  </Text>
+                  <IconButton
+                    icon={<Pen size={18} strokeWidth={1.75} color={colors.primary} />}
+                    onPress={openEditProfile}
+                    accessibilityLabel={t('profile.editProfile')}
                   />
                 </View>
 
-                <TouchableOpacity
-                  onPress={handleResetPassword}
-                  style={[styles.modalPrimaryBtn, { backgroundColor: '#8b5cf6' }]}
+                {user?.email ? (
+                  <Text
+                    style={[textStyle('caption'), { color: colors.inkSecondary }]}
+                    numberOfLines={1}
+                  >
+                    {user.email}
+                  </Text>
+                ) : null}
+
+                <View
+                  style={[
+                    styles.seasonPill,
+                    {
+                      backgroundColor: colors.primarySoft,
+                      borderRadius: borderRadius.pill,
+                    },
+                  ]}
                 >
-                  <Text style={styles.modalPrimaryBtnText}>Send Password Reset Email</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-
-            {activeModal === 'guide' && (
-              <ScrollView style={{ maxHeight: 340 }} showsVerticalScrollIndicator={false}>
-                <View style={{ gap: 12 }}>
-                  <View style={[styles.guideCard, { borderColor: colors.border }]}>
-                    <Text style={[styles.guideTitle, { color: colors.foreground }]}>Kharif (Jun – Oct)</Text>
-                    <Text style={[styles.guideDesc, { color: colors.mutedForeground }]}>
-                      Monsoon cropping: Paddy, Maize, Cotton, Soybean, Tur. Monitor leaf blight & waterlogging via Satellite Health.
-                    </Text>
-                  </View>
-                  <View style={[styles.guideCard, { borderColor: colors.border }]}>
-                    <Text style={[styles.guideTitle, { color: colors.foreground }]}>Rabi (Nov – Feb)</Text>
-                    <Text style={[styles.guideDesc, { color: colors.mutedForeground }]}>
-                      Winter cropping: Wheat, Gram, Mustard, Onion. Use Soil Advisor before basal NPK application.
-                    </Text>
-                  </View>
-                  <View style={[styles.guideCard, { borderColor: colors.border }]}>
-                    <Text style={[styles.guideTitle, { color: colors.foreground }]}>Zaid (Mar – May)</Text>
-                    <Text style={[styles.guideDesc, { color: colors.mutedForeground }]}>
-                      Summer cropping: Moong, Watermelon, Vegetables. Schedule drip irrigation during high ETc.
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    onPress={() => {
-                      setActiveModal(null);
-                      router.push('/(app)/crops');
-                    }}
-                    style={[styles.modalPrimaryBtn, { backgroundColor: '#10b981' }]}
+                  <Sprout size={14} strokeWidth={1.75} color={colors.primary} />
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      textStyle('caption'),
+                      { color: colors.primary, fontWeight: '600', flexShrink: 0 },
+                    ]}
                   >
-                    <Text style={styles.modalPrimaryBtnText}>Open Crop Calendar</Text>
-                  </TouchableOpacity>
-                </View>
-              </ScrollView>
-            )}
-
-            {activeModal === 'support' && (
-              <View style={{ gap: 12 }}>
-                <Text style={{ color: colors.foreground, fontFamily: typography.fontFamily.sansSemiBold }}>
-                  Frequently Asked Questions
-                </Text>
-                <Text style={{ color: colors.mutedForeground, fontSize: 13, lineHeight: 19 }}>
-                  • Disease scans are saved automatically under your History tab when a plant leaf is detected.{'\n'}
-                  • Map your field polygons in Field Mapping to unlock Satellite Stress & Water Balance insights.{'\n'}
-                  • AI features require an active internet connection.
-                </Text>
-                <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
-                  <TouchableOpacity
-                    onPress={() => Linking.openURL('tel:+918431206594').catch(() => {})}
-                    style={[styles.modalPrimaryBtn, { flex: 1, backgroundColor: '#2563eb' }]}
-                  >
-                    <Phone size={16} color="#fff" />
-                    <Text style={styles.modalPrimaryBtnText}>Call</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => Linking.openURL('mailto:balarajr483@gmail.com').catch(() => {})}
-                    style={[styles.modalPrimaryBtn, { flex: 1, backgroundColor: '#10b981' }]}
-                  >
-                    <Mail size={16} color="#fff" />
-                    <Text style={styles.modalPrimaryBtnText}>Email</Text>
-                  </TouchableOpacity>
+                    {t('profile.activeSeason', { season: seasonLabel })}
+                  </Text>
                 </View>
               </View>
-            )}
+            </View>
+
+            {/* Three Divided Stats */}
+            <View style={[styles.statsRow, { borderTopColor: colors.border }]}>
+              <View style={styles.statCell}>
+                <Text
+                  style={[
+                    textStyle('title1'),
+                    styles.statNumeral,
+                    { color: colors.ink },
+                  ]}
+                >
+                  {stats?.totalFields ?? 0}
+                </Text>
+                <Text
+                  style={[textStyle('caption'), { color: colors.inkSecondary }]}
+                  numberOfLines={1}
+                >
+                  {t('profile.fieldsStat')}
+                </Text>
+              </View>
+
+              <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+
+              <View style={styles.statCell}>
+                <Text
+                  style={[
+                    textStyle('title1'),
+                    styles.statNumeral,
+                    { color: colors.ink },
+                  ]}
+                >
+                  {stats?.activeCrops ?? 0}
+                </Text>
+                <Text
+                  style={[textStyle('caption'), { color: colors.inkSecondary }]}
+                  numberOfLines={1}
+                >
+                  {t('profile.cropsStat')}
+                </Text>
+              </View>
+
+              <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+
+              <View style={styles.statCell}>
+                <Text
+                  style={[
+                    textStyle('title2'),
+                    styles.statNumeral,
+                    { color: colors.ink },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {seasonLabel}
+                </Text>
+                <Text
+                  style={[textStyle('caption'), { color: colors.inkSecondary }]}
+                  numberOfLines={1}
+                >
+                  {t('profile.seasonStat')}
+                </Text>
+              </View>
+            </View>
           </View>
-        </View>
-      </Modal>
+        </StaggerEntrance>
+
+        {/* Preferences Section */}
+        <StaggerEntrance index={1} style={styles.sectionBlock}>
+          <SectionHeader title={t('profile.groupPreferences')} />
+
+          <View
+            style={[
+              styles.prefsCard,
+              {
+                backgroundColor: glassBg,
+                borderColor: glassBorder,
+                borderRadius: borderRadius.card,
+                ...(isDark ? {} : elevation.card),
+              },
+            ]}
+          >
+            <LinearGradient
+              pointerEvents="none"
+              colors={glassSheen}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={styles.prefGroup}>
+              <View style={styles.prefHeader}>
+                <Sun size={18} strokeWidth={1.75} color={colors.primary} />
+                <Text style={[textStyle('bodyStrong'), { color: colors.ink }]}>
+                  {t('profile.appearance')}
+                </Text>
+              </View>
+              <SegmentedControl<'system' | 'light' | 'dark'>
+                value={appearanceMode}
+                onChange={setAppearanceMode}
+                options={[
+                  { value: 'system', label: t('profile.modeSystem') },
+                  { value: 'light', label: t('profile.modeLight') },
+                  { value: 'dark', label: t('profile.modeDark') },
+                ]}
+              />
+            </View>
+
+            <View style={[styles.rowDivider, { backgroundColor: colors.border }]} />
+
+            <View style={styles.prefGroup}>
+              <View style={styles.prefHeader}>
+                <Globe size={18} strokeWidth={1.75} color={colors.primary} />
+                <Text style={[textStyle('bodyStrong'), { color: colors.ink }]}>
+                  {t('profile.language')}
+                </Text>
+              </View>
+              <SegmentedControl<AppLocale>
+                value={locale}
+                onChange={setLocale}
+                options={[
+                  { value: 'en', label: 'English' },
+                  { value: 'hi', label: 'हिन्दी' },
+                  { value: 'kn', label: 'ಕನ್ನಡ' },
+                ]}
+              />
+            </View>
+          </View>
+        </StaggerEntrance>
+
+        {/* Account Section */}
+        <StaggerEntrance index={2} style={styles.sectionBlock}>
+          <SectionHeader title={t('profile.groupAccount')} />
+          <View style={styles.stackList}>
+            <JournalCard
+              title={t('profile.editProfile')}
+              description={displayName}
+              icon={<User size={20} strokeWidth={1.75} color={colors.primary} />}
+              iconTint={colors.primarySoft}
+              showChevron
+              onPress={openEditProfile}
+            />
+            <JournalCard
+              title={t('profile.notifications')}
+              description={t('profile.notificationsDesc')}
+              icon={<Bell size={20} strokeWidth={1.75} color={colors.accent} />}
+              iconTint={colors.accentSoft}
+              showChevron
+              onPress={() => setActiveModal('notifications')}
+            />
+            <JournalCard
+              title={t('profile.security')}
+              description={
+                biometricEnabled ? t('profile.securityOn') : t('profile.securityOff')
+              }
+              icon={<Shield size={20} strokeWidth={1.75} color={colors.primary} />}
+              iconTint={colors.primarySoft}
+              showChevron
+              onPress={() => setActiveModal('security')}
+            />
+          </View>
+        </StaggerEntrance>
+
+        {/* Help Section */}
+        <StaggerEntrance index={3} style={styles.sectionBlock}>
+          <SectionHeader title={t('profile.groupHelp')} />
+          <View style={styles.stackList}>
+            <JournalCard
+              title={t('profile.guide')}
+              description={t('profile.guideDesc')}
+              icon={<BookOpen size={20} strokeWidth={1.75} color={colors.primary} />}
+              iconTint={colors.primarySoft}
+              showChevron
+              onPress={() => setActiveModal('guide')}
+            />
+            <JournalCard
+              title={t('profile.support')}
+              description={t('profile.supportDesc')}
+              icon={<CircleHelp size={20} strokeWidth={1.75} color={colors.info} />}
+              iconTint={colors.surfaceMuted}
+              showChevron
+              onPress={() => setActiveModal('support')}
+            />
+          </View>
+        </StaggerEntrance>
+
+        {/* About Section (moved quietly out of AI Hub) */}
+        <StaggerEntrance index={4} style={styles.sectionBlock}>
+          <SectionHeader title={t('profile.groupAbout')} />
+          <View
+            style={[
+              styles.aboutCard,
+              {
+                backgroundColor: glassBg,
+                borderColor: glassBorder,
+                borderRadius: borderRadius.card,
+                ...(isDark ? {} : elevation.card),
+              },
+            ]}
+          >
+            <LinearGradient
+              pointerEvents="none"
+              colors={glassSheen}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={styles.aboutHeader}>
+              <AppLogo size={44} />
+              <View style={styles.aboutMeta}>
+                <Text style={[textStyle('bodyStrong'), { color: colors.ink }]}>
+                  {t('profile.aboutTitle')}
+                </Text>
+                <Text style={[textStyle('caption'), { color: colors.inkSecondary }]}>
+                  {t('profile.aboutDev')} • v1.0.0
+                </Text>
+              </View>
+            </View>
+
+            <View style={[styles.rowDivider, { backgroundColor: colors.border }]} />
+
+            <JournalCard
+              variant="list"
+              title={t('profile.aboutContact')}
+              description="balarajr483@gmail.com"
+              icon={<Mail size={19} strokeWidth={1.75} color={colors.primary} />}
+              iconTint={colors.primarySoft}
+              showChevron
+              onPress={() =>
+                Linking.openURL('mailto:balarajr483@gmail.com').catch(() => {})
+              }
+              style={styles.embeddedCard}
+            />
+
+            <View style={[styles.rowDivider, { backgroundColor: colors.border }]} />
+
+            <JournalCard
+              variant="list"
+              title={t('profile.aboutPreview')}
+              icon={<Layers size={19} strokeWidth={1.75} color={colors.inkSecondary} />}
+              iconTint={colors.surfaceMuted}
+              showChevron
+              onPress={() => router.push('/(app)/design-system')}
+              style={styles.embeddedCard}
+            />
+          </View>
+        </StaggerEntrance>
+
+        {/* Sign Out */}
+        <StaggerEntrance index={5} style={styles.sectionBlock}>
+          <Pressable
+            onPress={handleSignOut}
+            disabled={signingOut}
+            accessibilityRole="button"
+            accessibilityLabel={t('profile.signOut')}
+            style={({ pressed }) => [
+              styles.signOutBtn,
+              {
+                backgroundColor: pressed ? colors.surfaceMuted : colors.surface,
+                borderColor: colors.danger,
+                borderRadius: borderRadius.card,
+                opacity: signingOut ? 0.6 : 1,
+              },
+            ]}
+          >
+            <LogOut size={19} strokeWidth={1.75} color={colors.danger} />
+            <Text style={[textStyle('bodyStrong'), { color: colors.danger }]}>
+              {t('profile.signOut')}
+            </Text>
+          </Pressable>
+        </StaggerEntrance>
+      </Animated.ScrollView>
+
+      {/* Bottom Sheets */}
+      <DraggableSheet
+        visible={activeModal !== null}
+        onClose={() => setActiveModal(null)}
+        title={modalTitle}
+      >
+        {activeModal === 'editProfile' && (
+          <View style={styles.sheetBody}>
+            <Text style={[textStyle('label'), { color: colors.inkSecondary }]}>
+              {t('profile.displayName')}
+            </Text>
+            <TextInput
+              value={editName}
+              onChangeText={setEditName}
+              placeholder={t('profile.displayName')}
+              placeholderTextColor={colors.inkTertiary}
+              style={[
+                textStyle('body'),
+                styles.sheetInput,
+                {
+                  color: colors.ink,
+                  borderColor: colors.border,
+                  backgroundColor: colors.surfaceMuted,
+                  borderRadius: borderRadius.input,
+                },
+              ]}
+            />
+            <PrimaryButton
+              label={t('profile.saveProfile')}
+              onPress={handleSaveProfile}
+              loading={isSavingProfile}
+              haptic
+            />
+          </View>
+        )}
+
+        {activeModal === 'notifications' && (
+          <View style={styles.sheetBody}>
+            {[
+              { key: 'weatherAlerts' as const, label: 'Weather and rain warnings' },
+              { key: 'diseaseAlerts' as const, label: 'Crop disease outbreak alerts' },
+              { key: 'marketAlerts' as const, label: 'Mandi price alerts' },
+              { key: 'cropReminders' as const, label: 'Crop calendar task reminders' },
+            ].map((item) => (
+              <View key={item.key} style={styles.switchRow}>
+                <Text style={[textStyle('body'), { color: colors.ink, flex: 1 }]}>
+                  {item.label}
+                </Text>
+                <Switch
+                  value={notifPrefs[item.key]}
+                  onValueChange={(v) => updateNotifPref(item.key, v)}
+                  trackColor={{ false: colors.border, true: colors.primary }}
+                  thumbColor={colors.surface}
+                />
+              </View>
+            ))}
+          </View>
+        )}
+
+        {activeModal === 'security' && (
+          <View style={styles.sheetBody}>
+            <View style={styles.switchRow}>
+              <View style={styles.switchLabelCol}>
+                <Text style={[textStyle('bodyStrong'), { color: colors.ink }]}>
+                  Biometric app lock
+                </Text>
+                <Text style={[textStyle('caption'), { color: colors.inkSecondary }]}>
+                  {biometricSupported
+                    ? 'Require fingerprint or face unlock before opening app data'
+                    : 'Enroll biometrics in device settings to enable'}
+                </Text>
+              </View>
+              <Switch
+                value={biometricEnabled}
+                onValueChange={handleToggleBiometric}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor={colors.surface}
+              />
+            </View>
+
+            <SecondaryButton
+              label="Send password reset email"
+              onPress={handleResetPassword}
+            />
+          </View>
+        )}
+
+        {activeModal === 'guide' && (
+          <View style={styles.sheetBody}>
+            <ScrollView style={styles.guideScroll} showsVerticalScrollIndicator={false}>
+              <View style={styles.guideList}>
+                <View
+                  style={[
+                    styles.guideItem,
+                    {
+                      backgroundColor: colors.surfaceMuted,
+                      borderColor: colors.border,
+                      borderRadius: borderRadius.tile,
+                    },
+                  ]}
+                >
+                  <Text style={[textStyle('bodyStrong'), { color: colors.ink }]}>
+                    Kharif (June to October)
+                  </Text>
+                  <Text style={[textStyle('caption'), { color: colors.inkSecondary }]}>
+                    Monsoon crops: paddy, maize, cotton, soybean, tur. Watch leaf blight and waterlogging with Satellite health.
+                  </Text>
+                </View>
+
+                <View
+                  style={[
+                    styles.guideItem,
+                    {
+                      backgroundColor: colors.surfaceMuted,
+                      borderColor: colors.border,
+                      borderRadius: borderRadius.tile,
+                    },
+                  ]}
+                >
+                  <Text style={[textStyle('bodyStrong'), { color: colors.ink }]}>
+                    Rabi (November to February)
+                  </Text>
+                  <Text style={[textStyle('caption'), { color: colors.inkSecondary }]}>
+                    Winter crops: wheat, gram, mustard, onion. Check Soil advisor before basal fertilizer application.
+                  </Text>
+                </View>
+
+                <View
+                  style={[
+                    styles.guideItem,
+                    {
+                      backgroundColor: colors.surfaceMuted,
+                      borderColor: colors.border,
+                      borderRadius: borderRadius.tile,
+                    },
+                  ]}
+                >
+                  <Text style={[textStyle('bodyStrong'), { color: colors.ink }]}>
+                    Zaid (March to May)
+                  </Text>
+                  <Text style={[textStyle('caption'), { color: colors.inkSecondary }]}>
+                    Summer crops: moong, watermelon, vegetables. Schedule drip irrigation during high heat.
+                  </Text>
+                </View>
+              </View>
+            </ScrollView>
+
+            <PrimaryButton
+              label="Open crop calendar"
+              onPress={() => {
+                setActiveModal(null);
+                router.push('/(app)/crops');
+              }}
+              haptic
+            />
+          </View>
+        )}
+
+        {activeModal === 'support' && (
+          <View style={styles.sheetBody}>
+            <Text style={[textStyle('bodyStrong'), { color: colors.ink }]}>
+              Common questions
+            </Text>
+            <Text style={[textStyle('caption'), { color: colors.inkSecondary }]}>
+              Crop scans are saved automatically under Records once a leaf is checked. Map your field boundaries in Field mapping to unlock satellite stress readings. AI tools require an active connection.
+            </Text>
+            <View style={styles.supportActions}>
+              <SecondaryButton
+                label="Call"
+                icon={<Phone size={17} strokeWidth={1.75} color={colors.primary} />}
+                onPress={() => Linking.openURL('tel:+918431206594').catch(() => {})}
+                style={styles.flexBtn}
+              />
+              <PrimaryButton
+                label="Email"
+                icon={<Mail size={17} strokeWidth={1.75} color={colors.onPrimary} />}
+                onPress={() =>
+                  Linking.openURL('mailto:balarajr483@gmail.com').catch(() => {})
+                }
+                style={styles.flexBtn}
+              />
+            </View>
+          </View>
+        )}
+      </DraggableSheet>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: {
+  screen: {
     flex: 1,
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+  ambientGlow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 240,
+  },
+  content: {
     paddingHorizontal: 20,
-    paddingVertical: 14,
+    paddingTop: 8,
+    gap: 24,
   },
-  headerTitle: {
-    fontSize: 24,
-    letterSpacing: -0.5,
-  },
-  editBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  // Hero card
   heroCard: {
-    borderRadius: 20,
     borderWidth: 1,
     overflow: 'hidden',
   },
   heroTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 18,
+    padding: 16,
     gap: 16,
   },
   avatarRing: {
-    width: 82,
-    height: 82,
-    borderRadius: 41,
-    borderWidth: 3,
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
     overflow: 'hidden',
     flexShrink: 0,
   },
@@ -723,191 +889,132 @@ const styles = StyleSheet.create({
   },
   heroInfo: {
     flex: 1,
-    gap: 3,
+    minWidth: 0,
+    gap: 4,
   },
-  userName: {
-    fontSize: 19,
-    letterSpacing: -0.4,
-  },
-  userEmail: {
-    fontSize: 13,
-  },
-  badge: {
+  nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    gap: 8,
+  },
+  seasonPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
     alignSelf: 'flex-start',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     marginTop: 4,
-    gap: 5,
-  },
-  greenDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#4ade80',
-  },
-  badgeText: {
-    fontSize: 11,
   },
   statsRow: {
     flexDirection: 'row',
     borderTopWidth: 1,
   },
-  statItem: {
+  statCell: {
     flex: 1,
     alignItems: 'center',
+    justifyContent: 'center',
     paddingVertical: 14,
+    paddingHorizontal: 6,
     gap: 2,
   },
-  statValue: {
-    fontSize: 18,
+  statDivider: {
+    width: 1,
+    marginVertical: 10,
   },
-  statLabel: {
-    fontSize: 11,
+  statNumeral: {
+    fontFamily: 'Fraunces_600SemiBold',
+    fontVariant: ['tabular-nums'],
   },
-
-  // Glass card
-  glassCard: {
-    borderRadius: 20,
+  sectionBlock: {
+    gap: 12,
+  },
+  prefsCard: {
     borderWidth: 1,
+    overflow: 'hidden',
   },
-  themeRow: {
+  prefGroup: {
+    padding: 16,
+    gap: 12,
+  },
+  prefHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
+  },
+  rowDivider: {
+    height: 1,
+  },
+  stackList: {
+    gap: 10,
+  },
+  aboutCard: {
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  aboutHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     padding: 16,
   },
-  themeIconBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  settingTitle: {
-    fontSize: 15,
-  },
-  settingDesc: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-
-  // Options
-  optionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
-    gap: 14,
-  },
-  optionIconBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  optionText: {
+  aboutMeta: {
     flex: 1,
+    gap: 2,
   },
-  optionName: {
-    fontSize: 15,
+  embeddedCard: {
+    borderWidth: 0,
+    borderRadius: 0,
+    shadowOpacity: 0,
+    elevation: 0,
   },
-  optionDesc: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-
-  // Version
-  versionText: {
-    textAlign: 'center',
-    fontSize: 12,
-    marginTop: 24,
-    marginBottom: 12,
-  },
-
-  // Sign out
   signOutBtn: {
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
     borderWidth: 1,
-    borderRadius: 16,
-    paddingVertical: 16,
-    marginBottom: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
   },
-  signOutText: {
-    fontSize: 16,
-    color: '#dc2626',
+  sheetBody: {
+    gap: 16,
   },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    justifyContent: 'flex-end',
-  },
-  modalCard: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+  sheetInput: {
     borderWidth: 1,
-    padding: 20,
-    paddingBottom: 32,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 16,
-  },
-  modalTitle: {
-    fontSize: 18,
-  },
-  modalCloseBtn: {
-    padding: 4,
-  },
-  modalLabel: {
-    fontSize: 13,
-  },
-  modalInput: {
-    borderWidth: 1,
-    borderRadius: 12,
+    minHeight: 48,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    fontSize: 15,
   },
-  modalPrimaryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderRadius: 12,
-    paddingVertical: 14,
-    marginTop: 4,
-  },
-  modalPrimaryBtnText: {
-    color: '#fff',
-    fontWeight: '700',
-    fontSize: 15,
-  },
-  modalSwitchRow: {
+  switchRow: {
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 4,
+    gap: 12,
   },
-  guideCard: {
+  switchLabelCol: {
+    flex: 1,
+    gap: 2,
+  },
+  guideScroll: {
+    maxHeight: 300,
+  },
+  guideList: {
+    gap: 10,
+  },
+  guideItem: {
     borderWidth: 1,
-    borderRadius: 12,
     padding: 12,
     gap: 4,
   },
-  guideTitle: {
-    fontWeight: '700',
-    fontSize: 14,
+  supportActions: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 4,
   },
-  guideDesc: {
-    fontSize: 13,
-    lineHeight: 18,
+  flexBtn: {
+    flex: 1,
   },
 });

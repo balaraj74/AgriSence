@@ -25,7 +25,7 @@
       "package": "com.agrisence.app",
       "config": {
         "googleMaps": {
-          "apiKey": "AIzaSyBIk7cP1NaOlrHWCM51Q0eCXUg0i2V-eyE"
+          "apiKey": "AIzaSyDmEmLHukByb7iq3PdhmW6RFjAeB8jmyOU"
         }
       },
       "googleServicesFile": "./google-services.json",

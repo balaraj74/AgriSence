@@ -215,11 +215,18 @@ export default function FertilizerFinderScreen() {
 
       setStatus('fetching');
       
-      const apiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
+      const apiKey =
+        process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ||
+        'AIzaSyDmEmLHukByb7iq3PdhmW6RFjAeB8jmyOU';
       if (apiKey) {
         try {
           const url = `https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=${latitude},${longitude}&radius=5000&keyword=fertilizer%20shop&key=${apiKey}`;
-          const response = await fetch(url);
+          const response = await fetch(url, {
+            headers: {
+              'X-Android-Package': 'com.agrisence.app',
+              'X-Android-Cert': '5E8F16062EA3CD2C4A0D547876BAA6F38CABF625',
+            },
+          });
           const data = await response.json();
 
           if (data.status === 'OK' && data.results) {

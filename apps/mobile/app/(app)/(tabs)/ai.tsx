@@ -1,295 +1,186 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Linking,
-} from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from 'react-native-reanimated';
+import LinearGradient from 'react-native-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useIsFocused } from '@react-navigation/native';
+import { StatusBar } from 'expo-status-bar';
+import { ArrowRight, MessageSquareText, Mic } from 'lucide-react-native';
 import { useTheme } from '../../../src/theme';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '../../../src/components/ui/Card';
-import { Button } from '../../../src/components/ui/Button';
+import { useI18n } from '../../../src/i18n';
 import {
-  Sparkles,
-  MessageCircle,
-  Mic,
-  ChevronRight,
-  Mail,
-  Phone,
-  Globe,
-  Users,
-} from 'lucide-react-native';
+  AppHeader,
+  JournalCard,
+  StaggerEntrance,
+  useJournalTextStyle,
+} from '../../../src/components/journal';
 
 export default function AiHubScreen() {
   const router = useRouter();
-  const { colors, typography, spacing } = useTheme();
-  const insets = useSafeAreaInsets();
+  const isFocused = useIsFocused();
+  const { colors, isDark, spacing, borderRadius } = useTheme();
+  const { t } = useI18n();
+  const textStyle = useJournalTextStyle();
+  const scrollY = useSharedValue(0);
 
-  const aiItems = [
+  const onScroll = useAnimatedScrollHandler((event) => {
+    scrollY.value = event.contentOffset.y;
+  });
+
+  const entryCards = [
     {
       href: '/(app)/chatbot' as const,
-      title: 'AI Farming Chatbot',
-      description: 'Get instant, text-based farming advice.',
-      icon: MessageCircle,
-      color: colors.primary,
+      title: t('aiHub.chatTitle'),
+      desc: t('aiHub.chatDesc'),
+      prompt: t('aiHub.chatPromptExample'),
+      cta: t('aiHub.chatAction'),
+      icon: <MessageSquareText size={24} strokeWidth={1.75} color={colors.primary} />,
+      iconBg: colors.primarySoft,
     },
     {
       href: '/(app)/voice' as const,
-      title: 'Voice Assistant',
-      description: 'Interact with AgriSence using your voice.',
-      icon: Mic,
-      color: colors.accent,
+      title: t('aiHub.voiceTitle'),
+      desc: t('aiHub.voiceDesc'),
+      prompt: t('aiHub.voicePromptExample'),
+      cta: t('aiHub.voiceAction'),
+      icon: <Mic size={24} strokeWidth={1.75} color={colors.accent} />,
+      iconBg: colors.accentSoft,
     },
   ];
 
-  const handleContactDev = () => {
-    Linking.openURL('mailto:balarajr483@gmail.com');
-  };
-
   return (
-    <View style={[styles.safe, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { borderBottomColor: colors.border, paddingTop: insets.top + 6 }]}>
-        <View style={styles.headerTitleRow}>
-          <Sparkles size={28} color={colors.primary} />
-          <Text style={[styles.headerTitle, { color: colors.foreground, fontFamily: typography.fontFamily.sansBold }]}>
-            AI Advisory Hub
-          </Text>
-        </View>
-        <Text style={[styles.headerSubtitle, { color: colors.mutedForeground, fontFamily: typography.fontFamily.sans }]}>
-          Real-time intelligent recommendations based on agricultural LLMs.
-        </Text>
-      </View>
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <LinearGradient
+        pointerEvents="none"
+        colors={
+          isDark
+            ? ['rgba(30, 74, 48, 0.55)', 'rgba(10, 31, 19, 0)']
+            : ['rgba(31, 107, 59, 0.08)', 'rgba(246, 245, 240, 0)']
+        }
+        style={styles.ambientGlow}
+      />
 
-      <ScrollView contentContainerStyle={{ padding: spacing[4], gap: spacing[6] }}>
-        {/* AI Links */}
-        <View style={{ gap: spacing[3] }}>
-          {aiItems.map((item, idx) => (
-            <TouchableOpacity
-              key={idx}
-              onPress={() => router.push(item.href)}
-              activeOpacity={0.7}
-              style={styles.cardWrapper}
+      {isFocused && (
+        <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor="transparent" translucent />
+      )}
+
+      <AppHeader
+        title={t('aiHub.title')}
+        subtitle={t('aiHub.subtitle')}
+        scrollY={scrollY}
+      />
+
+      <Animated.ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[
+          styles.content,
+          { paddingHorizontal: spacing.screenPadding },
+        ]}
+      >
+        {entryCards.map((card, index) => (
+          <StaggerEntrance key={card.href} index={index}>
+            <JournalCard
+              onPress={() => router.push(card.href)}
+              accessibilityLabel={`${card.title}. ${card.desc}`}
+              style={styles.entryCard}
             >
-              <Card style={styles.card}>
-                <View style={styles.cardRow}>
-                  <View style={[styles.iconBox, { backgroundColor: `${item.color}15` }]}>
-                    <item.icon size={24} color={item.color} />
-                  </View>
-                  <View style={styles.cardTextContent}>
-                    <Text style={[styles.cardTitle, { color: colors.foreground, fontFamily: typography.fontFamily.sansSemiBold }]}>
-                      {item.title}
-                    </Text>
-                    <Text style={[styles.cardDesc, { color: colors.mutedForeground, fontFamily: typography.fontFamily.sans }]}>
-                      {item.description}
-                    </Text>
-                  </View>
-                  <ChevronRight size={20} color={colors.mutedForeground} style={styles.chevron} />
+              <View style={styles.topRow}>
+                <View
+                  style={[
+                    styles.iconTile,
+                    {
+                      backgroundColor: card.iconBg,
+                      borderRadius: borderRadius.tile,
+                    },
+                  ]}
+                >
+                  {card.icon}
                 </View>
-              </Card>
-            </TouchableOpacity>
-          ))}
-        </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[textStyle('title2'), { color: colors.ink }]}>
+                    {card.title}
+                  </Text>
+                  <Text style={[textStyle('body'), { color: colors.inkSecondary, marginTop: 4 }]}>
+                    {card.desc}
+                  </Text>
+                </View>
+              </View>
 
-        {/* Developer Contact Card */}
-        <Card style={styles.devCard}>
-          <CardHeader>
-            <View style={styles.devHeader}>
-              <View style={[styles.devAvatar, { backgroundColor: `${colors.primary}15` }]}>
-                <Text style={[styles.devAvatarText, { color: colors.primary, fontFamily: typography.fontFamily.sansBold }]}>
-                  BR
+              <View
+                style={[
+                  styles.promptBox,
+                  {
+                    backgroundColor: colors.surfaceMuted,
+                    borderColor: colors.border,
+                    borderRadius: borderRadius.tile,
+                  },
+                ]}
+              >
+                <Text style={[textStyle('body'), { color: colors.ink }]}>
+                  {card.prompt}
                 </Text>
               </View>
-              <View>
-                <Text style={[styles.devLabel, { color: colors.mutedForeground, fontFamily: typography.fontFamily.sans }]}>
-                  Developed & Maintained by
+
+              <View style={styles.ctaRow}>
+                <Text style={[textStyle('label'), { color: colors.primary }]}>
+                  {card.cta}
                 </Text>
-                <Text style={[styles.devName, { color: colors.foreground, fontFamily: typography.fontFamily.sansBold }]}>
-                  Balaraj R
-                </Text>
+                <ArrowRight size={18} strokeWidth={1.75} color={colors.primary} />
               </View>
-            </View>
-          </CardHeader>
-          <CardContent style={[styles.devContent, { gap: spacing[3] }]}>
-            <TouchableOpacity
-              style={styles.contactRow}
-              onPress={() => Linking.openURL('mailto:balarajr483@gmail.com')}
-              activeOpacity={0.7}
-            >
-              <Mail size={18} color={colors.mutedForeground} />
-              <Text style={[styles.contactText, { color: colors.foreground, fontFamily: typography.fontFamily.sans }]}>
-                balarajr483@gmail.com
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.contactRow}
-              onPress={() => Linking.openURL('tel:+918431206594')}
-              activeOpacity={0.7}
-            >
-              <Phone size={18} color={colors.mutedForeground} />
-              <Text style={[styles.contactText, { color: colors.foreground, fontFamily: typography.fontFamily.sans }]}>
-                +91 8431206594
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.contactRow}
-              onPress={() => Linking.openURL('https://balarajr.b12sites.com/index')}
-              activeOpacity={0.7}
-            >
-              <Globe size={18} color={colors.mutedForeground} />
-              <Text style={[styles.contactText, { color: colors.foreground, fontFamily: typography.fontFamily.sans }]}>
-                balarajr.b12sites.com
-              </Text>
-            </TouchableOpacity>
-
-            <View style={[styles.divider, { backgroundColor: colors.border }]} />
-
-            <View style={styles.supportedByContainer}>
-              <View style={styles.supportedTitleRow}>
-                <Users size={18} color={colors.mutedForeground} />
-                <Text style={[styles.supportedTitle, { color: colors.foreground, fontFamily: typography.fontFamily.sansSemiBold }]}>
-                  Supported By
-                </Text>
-              </View>
-              <Text style={[styles.supportedNames, { color: colors.mutedForeground, fontFamily: typography.fontFamily.sans }]}>
-                Bharath C D {'\n'}
-                Mahesh Kumar B {'\n'}
-                Basavaraj M
-              </Text>
-            </View>
-          </CardContent>
-          <CardFooter>
-            <Button
-              variant="default"
-              size="md"
-              onPress={handleContactDev}
-              style={styles.contactButton}
-            >
-              Contact Developer
-            </Button>
-          </CardFooter>
-        </Card>
-      </ScrollView>
+            </JournalCard>
+          </StaggerEntrance>
+        ))}
+      </Animated.ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: {
+  screen: {
     flex: 1,
   },
-  header: {
-    padding: 16,
-    borderBottomWidth: 1,
+  ambientGlow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 240,
   },
-  headerTitleRow: {
+  content: {
+    paddingTop: 12,
+    paddingBottom: 32,
+    gap: 16,
+  },
+  entryCard: {
+    padding: 20,
+    gap: 16,
+  },
+  topRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 4,
+    alignItems: 'flex-start',
+    gap: 14,
   },
-  headerTitle: {
-    fontSize: 22,
-  },
-  headerSubtitle: {
-    fontSize: 14,
-  },
-  cardWrapper: {
-    width: '100%',
-  },
-  card: {
-    width: '100%',
-  },
-  cardRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
-  },
-  iconBox: {
+  iconTile: {
     width: 48,
     height: 48,
-    borderRadius: 12,
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 14,
+    flexShrink: 0,
   },
-  cardTextContent: {
-    flex: 1,
+  promptBox: {
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
-  cardTitle: {
-    fontSize: 16,
-  },
-  cardDesc: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-  chevron: {
-    marginLeft: 8,
-  },
-  devCard: {
-    width: '100%',
-  },
-  devHeader: {
+  ctaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-  },
-  devAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  devAvatarText: {
-    fontSize: 18,
-  },
-  devLabel: {
-    fontSize: 12,
-  },
-  devName: {
-    fontSize: 16,
-    marginTop: 2,
-  },
-  devContent: {
-    paddingTop: 0,
-  },
-  contactRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  contactText: {
-    fontSize: 14,
-  },
-  divider: {
-    height: 1,
-    width: '100%',
-    marginVertical: 4,
-  },
-  supportedByContainer: {
-    marginTop: 4,
-  },
-  supportedTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 6,
-  },
-  supportedTitle: {
-    fontSize: 14,
-  },
-  supportedNames: {
-    fontSize: 13,
-    lineHeight: 18,
-    paddingLeft: 28,
-  },
-  contactButton: {
-    width: '100%',
-    alignSelf: 'stretch',
+    justifyContent: 'space-between',
+    minHeight: 32,
   },
 });

@@ -1,74 +1,50 @@
+import {
+  FontFamilies,
+  TypeScale,
+  SpaceScale,
+  RadiusScale,
+  ElevationTokens,
+} from './tokens';
+
 export const Typography = {
   fontFamily: {
-    sans: 'Inter_400Regular',
-    sansMedium: 'Inter_500Medium',
-    sansSemiBold: 'Inter_600SemiBold',
-    sansBold: 'Inter_700Bold',
+    display: FontFamilies.display,
+    sans: FontFamilies.uiRegular,
+    sansMedium: FontFamilies.uiMedium,
+    sansSemiBold: FontFamilies.uiSemiBold,
+    sansBold: FontFamilies.uiBold,
+    devanagari: FontFamilies.devanagariRegular,
+    devanagariSemiBold: FontFamilies.devanagariSemiBold,
+    kannada: FontFamilies.kannadaRegular,
+    kannadaSemiBold: FontFamilies.kannadaSemiBold,
   },
+  scale: TypeScale,
   fontSize: {
-    xs: 11,
+    xs: 12,
     sm: 13,
-    base: 15,
-    lg: 17,
+    base: 16,
+    lg: 18,
     xl: 20,
-    '2xl': 24,
-    '3xl': 30,
+    '2xl': 26,
+    '3xl': 34,
   },
   lineHeight: {
-    tight: 1.25,
-    normal: 1.6,
-    relaxed: 1.75,
+    tight: 1.2,
+    normal: 1.5,
+    relaxed: 1.68,
   },
   letterSpacing: {
-    tight: -0.5,
+    tight: -0.4,
     normal: 0,
-    wide: 0.5,
+    wide: 0.2,
   },
 } as const;
 
-export const Spacing = {
-  1: 4,
-  2: 8,
-  3: 12,
-  4: 16,
-  5: 20,
-  6: 24,
-  8: 32,
-  10: 40,
-  12: 48,
-  16: 64,
-} as const;
-
-export const BorderRadius = {
-  sm: 6,
-  md: 10,
-  lg: 14,
-  xl: 18,
-  '2xl': 22,
-  '3xl': 28,
-  full: 9999,
-} as const;
+export const Spacing = SpaceScale;
+export const BorderRadius = RadiusScale;
 
 export const Shadows = {
-  sm: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  md: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  lg: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    elevation: 8,
-  },
+  sm: ElevationTokens.card(false),
+  md: ElevationTokens.card(false),
+  lg: ElevationTokens.floating(false),
 } as const;

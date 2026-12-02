@@ -1,293 +1,348 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  Pressable,
-  Platform,
-} from 'react-native';
+import { ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTheme } from '../../../src/theme';
+import { useIsFocused } from '@react-navigation/native';
+import { StatusBar } from 'expo-status-bar';
 import {
-  ChevronRight,
-  Stethoscope,
-  Satellite,
-  Video,
-  TestTube,
-  HeartPulse,
-  Landmark,
-  Handshake,
+  Camera,
   CloudSun,
+  FlaskConical,
+  Handshake,
+  Landmark,
+  Leaf,
   LineChart,
+  Satellite,
+  ScanLine,
   ScrollText,
-  FileText,
-  MapPin,
-  Wrench,
+  Store,
+  Video,
 } from 'lucide-react-native';
+import { useTheme } from '../../../src/theme';
+import { useI18n } from '../../../src/i18n';
+import {
+  AppHeader,
+  JournalCard,
+  SectionHeader,
+  StaggerEntrance,
+  useJournalTextStyle,
+} from '../../../src/components/journal';
+
+const AERIAL_HERO = require('../../../assets/images/photos/field-aerial-green.jpg');
+
+interface ToolItem {
+  title: string;
+  desc: string;
+  href:
+    | '/(app)/medicinal-plants'
+    | '/(app)/satellite-health'
+    | '/(app)/soil-advisor'
+    | '/(app)/weather'
+    | '/(app)/live-advisor'
+    | '/(app)/loan-assistant'
+    | '/(app)/market-matchmaking'
+    | '/(app)/market'
+    | '/(app)/schemes'
+    | '/(app)/fertilizer-finder';
+  icon: React.ReactNode;
+  tag?: string;
+}
 
 export default function ToolsHubScreen() {
   const router = useRouter();
-  const { colors, typography, colorScheme } = useTheme();
-  const insets = useSafeAreaInsets();
-  const isDark = colorScheme === 'dark';
+  const isFocused = useIsFocused();
+  const { colors, isDark, spacing, borderRadius } = useTheme();
+  const { t } = useI18n();
+  const textStyle = useJournalTextStyle();
+  const scrollY = useSharedValue(0);
 
-  const toolCategories = [
+  const onScroll = useAnimatedScrollHandler((event) => {
+    scrollY.value = event.contentOffset.y;
+  });
+
+  const diagnoseTools: ToolItem[] = [
     {
-      title: 'Crop Diagnosis',
-      desc: 'Identify crop diseases from images',
-      icon: Stethoscope,
-      href: '/(app)/disease-check' as const,
-      color: '#10b981',
-    },
-    {
-      title: 'Satellite Health',
-      desc: 'Monitor crop health via satellite',
-      icon: Satellite,
-      href: '/(app)/satellite-health' as const,
-      color: '#0ea5e9',
-    },
-    {
-      title: 'Live Farm Advisor',
-      desc: 'Get real-time AI advice via video',
-      icon: Video,
-      href: '/(app)/live-advisor' as const,
-      color: '#f59e0b',
-    },
-    {
-      title: 'Soil Advisor',
-      desc: 'Get fertilizer advice from soil data',
-      icon: TestTube,
-      href: '/(app)/soil-advisor' as const,
-      color: '#ff7a00',
-    },
-    {
-      title: 'Medicinal Plants',
-      desc: 'Identify medicinal plants with camera',
-      icon: HeartPulse,
-      href: '/(app)/medicinal-plants' as const,
-      color: '#34d399',
-    },
-    {
-      title: 'Loan & Insurance',
-      desc: 'Check eligibility for loans and schemes',
-      icon: Landmark,
-      href: '/(app)/loan-assistant' as const,
-      color: '#818cf8',
-    },
-    {
-      title: 'Market Matchmaking',
-      desc: 'Find the best buyers for your crops',
-      icon: Handshake,
-      href: '/(app)/market-matchmaking' as const,
-      color: '#f59e0b',
-    },
-    {
-      title: 'Weather Forecast',
-      desc: 'Get real-time weather information',
-      icon: CloudSun,
-      href: '/(app)/weather' as const,
-      color: '#2563eb',
-    },
-    {
-      title: 'Market Prices',
-      desc: 'Track prices of key crops by region',
-      icon: LineChart,
-      href: '/(app)/market' as const,
-      color: '#c084fc',
-    },
-    {
-      title: 'Government Schemes',
-      desc: 'Find relevant agricultural schemes',
-      icon: ScrollText,
-      href: '/(app)/schemes' as const,
-      color: '#fb7185',
-    },
-    {
-      title: 'Land Records',
-      desc: 'Access official land record details',
-      icon: FileText,
-      href: '/(app)/land-records' as const,
-      color: '#8899aa',
-    },
-    {
-      title: 'Fertilizer Finder',
-      desc: 'Locate nearby fertilizer shops',
-      icon: MapPin,
-      href: '/(app)/fertilizer-finder' as const,
-      color: '#d97706',
+      title: t('tools.medicinalTitle'),
+      desc: t('tools.medicinalDesc'),
+      href: '/(app)/medicinal-plants',
+      icon: <Leaf size={22} strokeWidth={1.75} color={colors.primary} />,
     },
   ];
 
-  const cardBg = isDark ? '#141820' : '#ffffff';
-  const cardBorder = isDark ? '#1e2533' : '#f0f2f6';
-  const screenBg = isDark ? '#0f1117' : '#f4f6f9';
+  const monitorTools: ToolItem[] = [
+    {
+      title: t('tools.satelliteTitle'),
+      desc: t('tools.satelliteDesc'),
+      href: '/(app)/satellite-health',
+      icon: <Satellite size={22} strokeWidth={1.75} color={colors.primary} />,
+      tag: t('common.betaTag'),
+    },
+    {
+      title: t('tools.soilTitle'),
+      desc: t('tools.soilDesc'),
+      href: '/(app)/soil-advisor',
+      icon: <FlaskConical size={22} strokeWidth={1.75} color={colors.primary} />,
+    },
+    {
+      title: t('tools.weatherTitle'),
+      desc: t('tools.weatherDesc'),
+      href: '/(app)/weather',
+      icon: <CloudSun size={22} strokeWidth={1.75} color={colors.primary} />,
+    },
+  ];
+
+  const planFinanceTools: ToolItem[] = [
+    {
+      title: t('tools.liveAdvisorTitle'),
+      desc: t('tools.liveAdvisorDesc'),
+      href: '/(app)/live-advisor',
+      icon: <Video size={22} strokeWidth={1.75} color={colors.accent} />,
+      tag: t('common.betaTag'),
+    },
+    {
+      title: t('tools.loanTitle'),
+      desc: t('tools.loanDesc'),
+      href: '/(app)/loan-assistant',
+      icon: <Landmark size={22} strokeWidth={1.75} color={colors.primary} />,
+    },
+    {
+      title: t('tools.matchmakingTitle'),
+      desc: t('tools.matchmakingDesc'),
+      href: '/(app)/market-matchmaking',
+      icon: <Handshake size={22} strokeWidth={1.75} color={colors.primary} />,
+    },
+    {
+      title: t('tools.marketTitle'),
+      desc: t('tools.marketDesc'),
+      href: '/(app)/market',
+      icon: <LineChart size={22} strokeWidth={1.75} color={colors.primary} />,
+    },
+    {
+      title: t('tools.schemesTitle'),
+      desc: t('tools.schemesDesc'),
+      href: '/(app)/schemes',
+      icon: <ScrollText size={22} strokeWidth={1.75} color={colors.primary} />,
+    },
+    {
+      title: t('tools.fertilizerTitle'),
+      desc: t('tools.fertilizerDesc'),
+      href: '/(app)/fertilizer-finder',
+      icon: <Store size={22} strokeWidth={1.75} color={colors.primary} />,
+    },
+  ];
+
+  const renderToolItem = (item: ToolItem) => (
+    <JournalCard
+      key={item.href}
+      variant="feature"
+      title={item.title}
+      description={item.desc}
+      icon={item.icon}
+      iconTint={item.href === '/(app)/live-advisor' ? colors.accentSoft : colors.primarySoft}
+      showChevron={!item.tag}
+      trailingElement={
+        item.tag ? (
+          <View
+            style={[
+              styles.tagBadge,
+              {
+                backgroundColor: colors.surfaceMuted,
+                borderColor: colors.border,
+                borderRadius: borderRadius.pill,
+              },
+            ]}
+          >
+            <Text style={[textStyle('caption'), { color: colors.inkSecondary }]}>
+              {item.tag}
+            </Text>
+          </View>
+        ) : undefined
+      }
+      onPress={() => router.push(item.href)}
+    />
+  );
 
   return (
-    <View style={[styles.safe, { backgroundColor: screenBg }]}>
-      {/* ── Header ────────────────────────────────────────────────────── */}
-      <View style={[styles.header, { backgroundColor: screenBg, paddingTop: insets.top + 10 }]}>
-        <View style={styles.headerTitleRow}>
-          <View style={[styles.headerIconBox, { backgroundColor: '#ff7a0015' }]}>
-            <Wrench size={24} color="#ff7a00" />
-          </View>
-          <View>
-            <Text
-              style={[
-                styles.headerTitle,
-                { color: colors.foreground, fontFamily: typography.fontFamily.sansBold },
-              ]}
-            >
-              Farming Tools
-            </Text>
-            <Text
-              style={[
-                styles.headerSubtitle,
-                { color: colors.mutedForeground, fontFamily: typography.fontFamily.sans },
-              ]}
-            >
-              Smart AI modules to optimise yields
-            </Text>
-          </View>
-        </View>
-      </View>
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <LinearGradient
+        pointerEvents="none"
+        colors={
+          isDark
+            ? ['rgba(30, 74, 48, 0.55)', 'rgba(10, 31, 19, 0)']
+            : ['rgba(31, 107, 59, 0.08)', 'rgba(246, 245, 240, 0)']
+        }
+        style={styles.ambientGlow}
+      />
 
-      <ScrollView
+      {isFocused && (
+        <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor="transparent" translucent />
+      )}
+
+      <AppHeader
+        title={t('tools.title')}
+        subtitle={t('tools.subtitle')}
+        scrollY={scrollY}
+      />
+
+      <Animated.ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{
-          paddingHorizontal: 16,
-          paddingBottom: 120,
-          paddingTop: 8,
-          gap: 12,
-        }}
+        contentContainerStyle={[
+          styles.content,
+          { paddingHorizontal: spacing.screenPadding },
+        ]}
       >
-        {toolCategories.map((item, idx) => (
+        {/* Diagnose Section — Hero Crop Diagnosis + Medicinal Plants */}
+        <StaggerEntrance index={0} style={styles.section}>
+          <SectionHeader title={t('tools.sectionDiagnose')} />
+
           <Pressable
-            key={idx}
-            onPress={() => router.push(item.href)}
-            android_ripple={{ color: `${item.color}15`, borderless: false }}
-            style={({ pressed }) => ({
-              borderRadius: 18,
-              opacity: pressed ? 0.88 : 1,
-              transform: [{ scale: pressed ? 0.98 : 1 }],
-            })}
+            onPress={() => router.push('/(app)/disease-check')}
+            accessibilityRole="button"
+            accessibilityLabel={t('tools.cropDiagnosisTitle')}
           >
-            <View
+            <ImageBackground
+              source={AERIAL_HERO}
               style={[
-                styles.glassCard,
-                {
-                  backgroundColor: cardBg,
-                  borderColor: cardBorder,
-                  ...Platform.select({
-                    ios: {
-                      shadowColor: '#000',
-                      shadowOffset: { width: 0, height: 2 },
-                      shadowOpacity: isDark ? 0 : 0.07,
-                      shadowRadius: 10,
-                    },
-                    android: { elevation: isDark ? 0 : 3 },
-                  }),
-                },
+                styles.heroCard,
+                { borderColor: colors.border, borderRadius: borderRadius.card },
               ]}
+              imageStyle={{ borderRadius: borderRadius.card }}
+              resizeMode="cover"
             >
-              <View style={styles.cardRow}>
-                <View style={[styles.iconBox, { backgroundColor: `${item.color}15` }]}>
-                  <item.icon size={24} color={item.color} />
+              <LinearGradient
+                colors={[
+                  'rgba(10, 31, 19, 0.45)',
+                  'rgba(10, 31, 19, 0.78)',
+                  'rgba(10, 31, 19, 0.94)',
+                ]}
+                locations={[0, 0.55, 1]}
+                style={StyleSheet.absoluteFill}
+              />
+              <View style={styles.heroHeaderRow}>
+                <View style={styles.heroIconBox}>
+                  <ScanLine size={24} strokeWidth={1.75} color="#76BD3B" />
                 </View>
-                <View style={styles.cardTextContent}>
-                  <Text
-                    style={[
-                      styles.cardTitle,
-                      { color: colors.foreground, fontFamily: typography.fontFamily.sansSemiBold },
-                    ]}
-                  >
-                    {item.title}
+                <View style={{ flex: 1 }}>
+                  <Text style={[textStyle('title2'), { color: '#FFFFFF' }]}>
+                    {t('tools.cropDiagnosisTitle')}
                   </Text>
                   <Text
                     style={[
-                      styles.cardDesc,
-                      { color: colors.mutedForeground, fontFamily: typography.fontFamily.sans },
+                      textStyle('body'),
+                      { color: 'rgba(255,255,255,0.82)', marginTop: 4 },
                     ]}
                   >
-                    {item.desc}
+                    {t('tools.cropDiagnosisDesc')}
                   </Text>
-                </View>
-                <View style={[styles.chevronBox, { backgroundColor: isDark ? '#1a2030' : '#f4f6f9' }]}>
-                  <ChevronRight size={16} color={colors.mutedForeground} />
                 </View>
               </View>
-            </View>
+              <View
+                style={[
+                  styles.heroCtaBtn,
+                  {
+                    backgroundColor: isDark ? colors.primary : '#FFFFFF',
+                    borderRadius: borderRadius.pill,
+                  },
+                ]}
+              >
+                <Camera
+                  size={18}
+                  strokeWidth={2}
+                  color={isDark ? colors.onPrimary : colors.primary}
+                />
+                <Text
+                  style={[
+                    textStyle('bodyStrong'),
+                    { color: isDark ? colors.onPrimary : colors.primary },
+                  ]}
+                >
+                  {t('tools.cropDiagnosisAction')}
+                </Text>
+              </View>
+            </ImageBackground>
           </Pressable>
-        ))}
-      </ScrollView>
+
+          <View style={styles.listGap}>{diagnoseTools.map(renderToolItem)}</View>
+        </StaggerEntrance>
+
+        {/* Monitor Section */}
+        <StaggerEntrance index={1} style={styles.section}>
+          <SectionHeader title={t('tools.sectionMonitor')} />
+          <View style={styles.listGap}>{monitorTools.map(renderToolItem)}</View>
+        </StaggerEntrance>
+
+        {/* Plan and Finance Section */}
+        <StaggerEntrance index={2} style={styles.section}>
+          <SectionHeader title={t('tools.sectionPlanFinance')} />
+          <View style={styles.listGap}>{planFinanceTools.map(renderToolItem)}</View>
+        </StaggerEntrance>
+      </Animated.ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: {
+  screen: {
     flex: 1,
   },
-  header: {
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+  ambientGlow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 240,
   },
-  headerTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  content: {
+    paddingTop: 12,
+    paddingBottom: 32,
+    gap: 24,
+  },
+  section: {
     gap: 12,
   },
-  headerIconBox: {
-    width: 46,
-    height: 46,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
+  listGap: {
+    gap: 10,
   },
-  headerTitle: {
-    fontSize: 22,
-    letterSpacing: -0.4,
-  },
-  headerSubtitle: {
-    fontSize: 13,
-    marginTop: 1,
-  },
-  glassCard: {
-    borderRadius: 18,
+  heroCard: {
+    padding: 20,
     borderWidth: 1,
     overflow: 'hidden',
+    gap: 18,
   },
-  cardRow: {
+  heroHeaderRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
+    alignItems: 'flex-start',
     gap: 14,
   },
-  iconBox: {
-    width: 50,
-    height: 50,
-    borderRadius: 14,
-    justifyContent: 'center',
+  heroIconBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'rgba(118, 189, 59, 0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(118, 189, 59, 0.45)',
     alignItems: 'center',
+    justifyContent: 'center',
     flexShrink: 0,
   },
-  cardTextContent: {
-    flex: 1,
-  },
-  cardTitle: {
-    fontSize: 15,
-    marginBottom: 2,
-  },
-  cardDesc: {
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  chevronBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    justifyContent: 'center',
+  heroCtaBtn: {
+    minHeight: 48,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 20,
+  },
+  tagBadge: {
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginLeft: 8,
   },
 });

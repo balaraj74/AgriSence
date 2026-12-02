@@ -14,7 +14,7 @@ const BIOMETRIC_STORAGE_KEY = '@agrisence/biometric_lock';
 
 export default function AppLayout() {
   const { user, isLoading } = useAuth();
-  const { colors, typography } = useTheme();
+  const { colors, typography, reducedMotion } = useTheme();
   const fetchLocation = useLocationStore((state) => state.fetchLocation);
   const prevUidRef = React.useRef<string | null>(null);
 
@@ -78,11 +78,12 @@ export default function AppLayout() {
     prevUidRef.current = uid;
     if (user) {
       fetchLocation();
-      setIsCheckingLock(true);
-      checkPersistedLock();
+      Promise.resolve().then(() => checkPersistedLock());
     } else {
-      setIsLocked(false);
-      setIsCheckingLock(false);
+      Promise.resolve().then(() => {
+        setIsLocked(false);
+        setIsCheckingLock(false);
+      });
     }
   }, [user, fetchLocation, checkPersistedLock]);
 
@@ -153,13 +154,16 @@ export default function AppLayout() {
     <Stack
       screenOptions={{
         headerShown: false,
+        gestureEnabled: true,
+        fullScreenGestureEnabled: true,
+        animation: reducedMotion ? 'fade' : 'slide_from_right',
+        animationDuration: reducedMotion ? 120 : 240,
         contentStyle: {
           backgroundColor: colors.background,
         },
       }}
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      {/* Configure default stack presentation for sub-screens */}
       <Stack.Screen name="chatbot" options={{ presentation: 'card', headerShown: false }} />
       <Stack.Screen name="disease-check" options={{ presentation: 'card', headerShown: false }} />
       <Stack.Screen name="soil-advisor" options={{ presentation: 'card', headerShown: false }} />
@@ -179,6 +183,14 @@ export default function AppLayout() {
       <Stack.Screen name="harvest" options={{ presentation: 'card', headerShown: false }} />
       <Stack.Screen name="analytics" options={{ presentation: 'card', headerShown: false }} />
       <Stack.Screen name="field-mapping" options={{ presentation: 'card', headerShown: false }} />
+      <Stack.Screen
+        name="design-system"
+        options={{
+          presentation: 'modal',
+          animation: reducedMotion ? 'fade' : 'slide_from_bottom',
+          headerShown: false,
+        }}
+      />
     </Stack>
   );
 }

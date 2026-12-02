@@ -1,31 +1,30 @@
 import type { Metadata } from 'next'
-import { Instrument_Serif, Barlow } from 'next/font/google'
+import { Inter_Tight, JetBrains_Mono } from 'next/font/google'
 import './globals.css'
 
-const instrumentSerif = Instrument_Serif({
-  weight: ['400'],
-  style: ['normal', 'italic'],
+const interTight = Inter_Tight({
+  weight: ['400', '500', '600'],
   subsets: ['latin'],
-  variable: '--font-heading-next',
+  variable: '--font-sans-next',
   display: 'swap',
 })
 
-const barlow = Barlow({
-  weight: ['300', '400', '500', '600'],
+const jetbrainsMono = JetBrains_Mono({
+  weight: ['400', '500'],
   subsets: ['latin'],
-  variable: '--font-body-next',
+  variable: '--font-mono-next',
   display: 'swap',
 })
 
 export const metadata: Metadata = {
-  title: 'AgriSence — AI-Powered Smart Farming Platform',
+  title: 'AgriSence — Grow the Living Harvest',
   description:
-    'AgriSence transforms farming with AI-driven disease detection, soil analysis, market intelligence, satellite field health, and real-time weather — built for the modern farmer.',
+    'Real-time ecosystem & farm intelligence powered by Gemini AI crop scanning, orbital NDVI vigor, soil NPK plans, live weather and bilingual voice guidance.',
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${instrumentSerif.variable} ${barlow.variable}`}>
+    <html lang="en" className={`${interTight.variable} ${jetbrainsMono.variable}`}>
       <body>{children}</body>
     </html>
   )
