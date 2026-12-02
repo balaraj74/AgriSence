@@ -50,9 +50,13 @@ function useExpensesData(userId: string | undefined) {
 function ExpenseStats({ expenses, isLoading }: { expenses: Expense[]; isLoading: boolean }) {
   const { colors, spacing } = useTheme();
   const summary = useMemo(() => {
+    const now = new Date();
     const total = expenses.reduce((sum, e) => sum + e.amount, 0);
     const thisMonth = expenses
-      .filter((e) => new Date(e.date).getMonth() === new Date().getMonth())
+      .filter((e) => {
+        const d = new Date(e.date);
+        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+      })
       .reduce((sum, e) => sum + e.amount, 0);
     const counts = expenses.reduce((acc, e) => {
       acc[e.category] = (acc[e.category] ?? 0) + e.amount;
@@ -202,21 +206,41 @@ function ExpenseFormModal({ isOpen, onClose, expense, userId, onSaved }: ModalPr
 
   const handleSave = async () => {
     if (!userId) return;
-    if (!name.trim() || !amount.trim()) {
-      Alert.alert('Validation Error', 'Name and Amount are required.');
+    const trimmedName = name.trim();
+    const parsedAmount = parseFloat(amount);
+    if (!trimmedName || !isFinite(parsedAmount) || parsedAmount <= 0) {
+      Alert.alert('Validation Error', 'Enter a valid expense name and positive amount.');
       return;
     }
-    const parsedDate = new Date(dateStr);
+    const trimmedDate = dateStr.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmedDate)) {
+      Alert.alert('Validation Error', 'Date must be in YYYY-MM-DD format.');
+      return;
+    }
+    const parsedDate = new Date(`${trimmedDate}T12:00:00`);
     if (isNaN(parsedDate.getTime())) {
-      Alert.alert('Validation Error', 'Date must be YYYY-MM-DD format.');
+      Alert.alert('Validation Error', 'Invalid calendar date.');
       return;
     }
     setIsSaving(true);
     try {
-      const data = { name, amount: parseFloat(amount), category, date: parsedDate, notes: notes || undefined };
+      const trimmedNotes = notes.trim();
       if (expense) {
-        await updateExpense(userId, expense.id, data);
+        await updateExpense(userId, expense.id, {
+          name: trimmedName,
+          amount: parsedAmount,
+          category,
+          date: parsedDate,
+          notes: trimmedNotes,
+        });
       } else {
+        const data: Omit<Expense, 'id'> = {
+          name: trimmedName,
+          amount: parsedAmount,
+          category,
+          date: parsedDate,
+          ...(trimmedNotes ? { notes: trimmedNotes } : {}),
+        };
         await addExpense(userId, data);
       }
       onSaved();

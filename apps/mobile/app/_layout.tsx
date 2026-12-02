@@ -3,13 +3,20 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  useFonts,
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+} from '@expo-google-fonts/inter';
 import { ThemeProvider, useTheme } from '../src/theme';
 import * as SplashScreen from 'expo-splash-screen';
 
 // Keep the splash screen visible while we fetch resources
-SplashScreen.preventAutoHideAsync();
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
-const queryClient = new QueryClient();
+export const queryClient = new QueryClient();
 
 // Safety timeout — always hide splash after 3 seconds no matter what
 const SPLASH_TIMEOUT_MS = 3000;
@@ -17,6 +24,12 @@ const SPLASH_TIMEOUT_MS = 3000;
 function RootLayoutContent() {
   const { colorScheme, colors } = useTheme();
   const splashHidden = useRef(false);
+  const [fontsLoaded, fontError] = useFonts({
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
+  });
 
   // Utility to hide splash once (idempotent)
   const hideSplash = async () => {
@@ -32,15 +45,22 @@ function RootLayoutContent() {
   useEffect(() => {
     // Safety net: always hide splash after timeout even if fonts / firebase fail
     const timer = setTimeout(hideSplash, SPLASH_TIMEOUT_MS);
-    // Hide immediately since fonts will load dynamically or use system fonts
-    hideSplash();
     return () => clearTimeout(timer);
   }, []);
 
+  useEffect(() => {
+    if (fontsLoaded || fontError) {
+      hideSplash();
+    }
+  }, [fontsLoaded, fontError]);
+
   return (
     <>
-      {/* Dashboard header is always dark overlay, so we use light icons */}
-      <StatusBar style="light" backgroundColor="transparent" translucent={true} />
+      <StatusBar
+        style={colorScheme === 'dark' ? 'light' : 'dark'}
+        backgroundColor="transparent"
+        translucent={true}
+      />
       <Stack
         screenOptions={{
           headerShown: false,

@@ -56,6 +56,15 @@ export function Badge({ children, label, variant = 'default', style, ...props }:
 
   const vStyle = getVariantStyles();
   const badgeContent = children !== undefined ? children : label;
+  const isPrimitiveText = (val: unknown): boolean =>
+    typeof val === 'string' || typeof val === 'number';
+  const shouldWrapInText =
+    isPrimitiveText(badgeContent) ||
+    (Array.isArray(badgeContent) &&
+      badgeContent.every(
+        (item) =>
+          isPrimitiveText(item) || item === null || item === undefined || typeof item === 'boolean'
+      ));
 
   return (
     <View
@@ -73,7 +82,7 @@ export function Badge({ children, label, variant = 'default', style, ...props }:
       ]}
       {...props}
     >
-      {typeof badgeContent === 'string' ? (
+      {shouldWrapInText ? (
         <Text
           style={[
             styles.text,

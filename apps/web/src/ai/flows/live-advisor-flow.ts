@@ -1,7 +1,7 @@
 
 'use server';
 import { z } from 'zod';
-import { callGemini, getPrimaryModel } from "@/ai/model-config";
+import { callGemini, getVisionModel } from "@/ai/model-config";
 
 const LiveFarmAdvisorInputSchema = z.object({
   videoFrameUri: z.string().describe("A single frame from the live video, as a data URI. Format: 'data:image/jpeg;base64,<encoded_data>'."),
@@ -45,7 +45,7 @@ try {
   ];
 
   const output = await callGemini(promptPayload, {
-        preferredModel: getPrimaryModel(),
+        preferredModel: getVisionModel(),
         responseSchema: LiveFarmAdvisorOutputSchema,
       });
   

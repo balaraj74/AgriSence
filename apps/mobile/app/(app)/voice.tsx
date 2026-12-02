@@ -12,6 +12,8 @@ import {
 import { useRouter } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { useTheme } from '../../src/theme';
+import { useAuth } from '../../src/hooks/useAuth';
+import { useFarmerContext, contextToPromptString } from '../../src/hooks/useFarmerContext';
 import { farmingChatbot } from '../../src/services/ai';
 import { Header } from '../../src/components/ui/Header';
 import { Button } from '../../src/components/ui/Button';
@@ -31,6 +33,8 @@ import {
 
 export default function VoiceAdvisorScreen() {
   const router = useRouter();
+  const { user } = useAuth();
+  const { data: farmerContext } = useFarmerContext(user?.uid);
   const { colors, typography, spacing, borderRadius, shadows } = useTheme();
 
   // States
@@ -99,6 +103,7 @@ export default function VoiceAdvisorScreen() {
       const result = await farmingChatbot({
         question: text,
         language: languageText,
+        farmerContext: farmerContext ? contextToPromptString(farmerContext) : undefined,
       });
 
       setResponse(result.answer);
@@ -129,7 +134,7 @@ export default function VoiceAdvisorScreen() {
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top']}>
       <Header title="Voice Assistant" showBackButton />
 
-      <ScrollView contentContainerStyle={{ padding: spacing[4], gap: spacing[5] }}>
+      <ScrollView contentContainerStyle={{ padding: spacing[4], gap: spacing[5] }} keyboardShouldPersistTaps="handled">
         <View style={styles.introRow}>
           <View style={[styles.iconContainer, { backgroundColor: `${colors.primary}15` }]}>
             <Mic size={24} color={colors.primary} />
@@ -235,13 +240,16 @@ export default function VoiceAdvisorScreen() {
               placeholderTextColor={colors.mutedForeground}
               value={transcript}
               onChangeText={setTranscript}
-              editable={!isLoading && !isListening}
+              editable={!isLoading}
             />
 
-            {!isListening && transcript.trim() !== '' && (
+            {transcript.trim() !== '' && (
               <View style={styles.actionButtons}>
                 <Button
-                  onPress={() => processVoiceQuery(transcript)}
+                  onPress={() => {
+                    setIsListening(false);
+                    processVoiceQuery(transcript);
+                  }}
                   disabled={isLoading}
                   style={{ flex: 1 }}
                 >

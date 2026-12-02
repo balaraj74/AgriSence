@@ -31,10 +31,11 @@ function calculateYieldForecast(
   activeCrops: number
 ): string {
   if (activeCrops === 0) return 'N/A';
-  if (healthScore >= 90) return `↑ ${Math.round(15 + Math.random() * 10)}%`;
-  if (healthScore >= 75) return `↑ ${Math.round(5 + Math.random() * 10)}%`;
-  if (healthScore >= 60) return `→ ${Math.round(-5 + Math.random() * 10)}%`;
-  return `↓ ${Math.round(Math.random() * 10)}%`;
+  const bonus = Math.min(5, Math.floor(activeCrops / 2));
+  if (healthScore >= 90) return `↑ ${Math.min(25, Math.round((healthScore - 75) + bonus))}%`;
+  if (healthScore >= 75) return `↑ ${Math.max(4, Math.round((healthScore - 70) + bonus))}%`;
+  if (healthScore >= 60) return `→ ${Math.round((healthScore - 65) / 2)}%`;
+  return `↓ ${Math.max(3, Math.round((60 - healthScore) / 3))}%`;
 }
 
 export function useFarmerContext(userId: string | undefined) {

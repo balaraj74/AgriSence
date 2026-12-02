@@ -173,7 +173,7 @@ export default function MarketMatchmakingScreen() {
     try {
       let coords = globalLocation;
       if (!coords) {
-        await getGlobalLocation();
+        await getGlobalLocation(true);
         coords = useLocationStore.getState().location;
       }
       
@@ -193,7 +193,8 @@ export default function MarketMatchmakingScreen() {
 
       // Reverse geocoding
       const response = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${coords.latitude}&lon=${coords.longitude}`
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${coords.latitude}&lon=${coords.longitude}`,
+        { headers: { 'User-Agent': 'AgriSence/1.0 (Android)' } }
       );
       if (!response.ok) throw new Error('Failed to fetch address.');
       const data = await response.json();
@@ -262,13 +263,22 @@ export default function MarketMatchmakingScreen() {
     if (!mapRef.current || matches.length === 0) return;
 
     const coordsList = matches
-      .filter((m) => m.coordinates)
+      .filter(
+        (m) =>
+          m.coordinates &&
+          Number.isFinite(m.coordinates.lat) &&
+          Number.isFinite(m.coordinates.lng)
+      )
       .map((m) => ({
         latitude: m.coordinates.lat,
         longitude: m.coordinates.lng,
       }));
 
-    coordsList.push(userCoords);
+    if (Number.isFinite(userCoords.latitude) && Number.isFinite(userCoords.longitude)) {
+      coordsList.push(userCoords);
+    }
+
+    if (coordsList.length === 0) return;
 
     mapRef.current.fitToCoordinates(coordsList, {
       edgePadding: { top: 50, right: 50, bottom: 50, left: 50 },

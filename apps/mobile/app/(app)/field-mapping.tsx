@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
@@ -63,7 +63,10 @@ function useFieldMappingData(userId: string | undefined) {
   const [isLoading, setIsLoading] = useState(true);
 
   const load = useCallback(async () => {
-    if (!userId) return;
+    if (!userId) {
+      setIsLoading(false);
+      return;
+    }
     try {
       const [fieldData, cropData] = await Promise.all([getFields(userId), getCrops(userId)]);
       const normalizedFields = fieldData.map(f => {
@@ -149,7 +152,7 @@ function useFieldForm(userId: string | undefined, onSaved: () => void) {
 }
 
 // ── COMPONENT STATES AND CHILD RENDERS ─────────────────────────
-function useFieldScreenState(user: any, setFields: any, form: any, refetch: () => void) {
+function useFieldScreenState(user: any, setFields: any, form: any, onChanged?: () => void) {
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
   const [isDrawing, setIsDrawing] = useState(false);
   const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
@@ -175,6 +178,7 @@ function useFieldScreenState(user: any, setFields: any, form: any, refetch: () =
           try {
             await deleteField(user.uid, fieldId);
             setFields((prev: any) => prev.filter((f: any) => f.id !== fieldId));
+            onChanged?.();
           } catch {
             Alert.alert('Error', 'Failed to delete field.');
           }
@@ -216,8 +220,8 @@ function FormFields({ name, setName, survey, setSurvey, village, setVillage, cro
 }
 
 function FieldItem({ field, isSelected, onPress, onEdit, onDelete }: any) {
-  const { colors, spacing } = useTheme();
-  const isLight = colors.background === '#ffffff';
+  const { colors, spacing, colorScheme } = useTheme();
+  const isLight = colorScheme === 'light';
   
   return (
     <TouchableOpacity activeOpacity={0.7} onPress={onPress} style={{ marginBottom: spacing[2] }}>
@@ -251,20 +255,40 @@ export default function FieldMappingScreen() {
   const { colors, spacing } = useTheme();
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const mapRef = useRef<MapView | null>(null);
   const { fields, crops, isLoading, refetch, setFields } = useFieldMappingData(user?.uid);
+  const invalidateFieldQueries = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['farmer-context'] });
+    queryClient.invalidateQueries({ queryKey: ['fields-list'] });
+  }, [queryClient]);
   const form = useFieldForm(user?.uid, () => {
     screen.setIsDrawing(false); screen.setEditingFieldId(null); refetch();
-    queryClient.invalidateQueries({ queryKey: ['farmer-context'] });
+    invalidateFieldQueries();
   });
-  const screen = useFieldScreenState(user, setFields, form, refetch);
+  const screen = useFieldScreenState(user, setFields, form, invalidateFieldQueries);
   const selectedField = fields.find((f) => f.id === screen.selectedFieldId);
   const centerCoord = selectedField?.centroid ?? (fields[0]?.centroid) ?? { latitude: 20.5937, longitude: 78.9629 };
+
+  useEffect(() => {
+    if (fields.length > 0 && mapRef.current) {
+      mapRef.current.animateToRegion(
+        {
+          latitude: centerCoord.latitude,
+          longitude: centerCoord.longitude,
+          latitudeDelta: 0.01,
+          longitudeDelta: 0.01,
+        },
+        400
+      );
+    }
+  }, [centerCoord.latitude, centerCoord.longitude, fields.length]);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
       <Header title="Field Mapping" subtitle="Draw and measure your field boundaries" />
       <View style={{ flex: 1 }}>
         <MapView
+          ref={mapRef}
           style={{ flex: 1 }}
           initialRegion={{ latitude: centerCoord.latitude, longitude: centerCoord.longitude, latitudeDelta: 0.01, longitudeDelta: 0.01 }}
           mapType="hybrid"

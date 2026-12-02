@@ -20,6 +20,7 @@ import { Button } from '../../src/components/ui/Button';
 import { Card, CardContent } from '../../src/components/ui/Card';
 import { Skeleton } from '../../src/components/ui/Skeleton';
 import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system';
 import {
   HeartPulse,
   Microscope,
@@ -68,7 +69,14 @@ export default function MedicinalPlantsScreen() {
       if (!result.canceled && result.assets && result.assets[0]) {
         const asset = result.assets[0];
         const mimeType = asset.mimeType || 'image/jpeg';
-        const dataUri = `data:${mimeType};base64,${asset.base64}`;
+        let base64 = asset.base64;
+        if (!base64 && asset.uri) {
+          base64 = await FileSystem.readAsStringAsync(asset.uri, {
+            encoding: FileSystem.EncodingType.Base64,
+          });
+        }
+        if (!base64) throw new Error('Could not read plant image.');
+        const dataUri = `data:${mimeType};base64,${base64}`;
         setImageFiles((prev) => [...prev, { uri: asset.uri, dataUri }].slice(0, 5));
       }
     } catch (e) {
@@ -96,7 +104,14 @@ export default function MedicinalPlantsScreen() {
       if (!result.canceled && result.assets && result.assets[0]) {
         const asset = result.assets[0];
         const mimeType = asset.mimeType || 'image/jpeg';
-        const dataUri = `data:${mimeType};base64,${asset.base64}`;
+        let base64 = asset.base64;
+        if (!base64 && asset.uri) {
+          base64 = await FileSystem.readAsStringAsync(asset.uri, {
+            encoding: FileSystem.EncodingType.Base64,
+          });
+        }
+        if (!base64) throw new Error('Could not read plant image.');
+        const dataUri = `data:${mimeType};base64,${base64}`;
         setImageFiles((prev) => [...prev, { uri: asset.uri, dataUri }].slice(0, 5));
       }
     } catch (e) {

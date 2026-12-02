@@ -34,10 +34,8 @@ export async function searchSchemes(input: SearchSchemesInput): Promise<SearchSc
   Start with a friendly introductory message like "Here are some of the major agricultural schemes currently available in India."
   `}`;
 
-  const responseText = await callGemini(promptText, {
+  return await callGemini(promptText, {
     preferredModel: getPrimaryModel(),
     responseSchema: SearchSchemesOutputSchema
   });
-  
-  return JSON.parse(responseText);
 }

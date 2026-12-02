@@ -160,10 +160,19 @@ export default function FertilizerFinderScreen() {
       'Industrial Area Phase 2, Near Water Tank',
     ];
 
+    const offsets: Array<[number, number]> = [
+      [0.011, 0.008],
+      [-0.014, 0.012],
+      [0.018, -0.009],
+      [-0.008, -0.015],
+      [0.022, 0.014],
+      [-0.021, 0.004],
+      [0.006, 0.024],
+      [-0.016, -0.022],
+    ];
+
     return shopNames.map((name, idx) => {
-      // Generate offsets within ~1 to ~5 km
-      const latOffset = (Math.random() - 0.5) * 0.05;
-      const lngOffset = (Math.random() - 0.5) * 0.05;
+      const [latOffset, lngOffset] = offsets[idx % offsets.length]!;
       const shopLat = latitude + latOffset;
       const shopLng = longitude + lngOffset;
 
@@ -192,7 +201,7 @@ export default function FertilizerFinderScreen() {
     try {
       let loc = userLocation;
       if (!loc) {
-        await getUserLocation();
+        await getUserLocation(true);
         loc = useLocationStore.getState().location;
       }
       

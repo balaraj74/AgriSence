@@ -4,8 +4,9 @@ import { zodToJsonSchema } from 'zod-to-json-schema';
 
 // Models configuration
 export const MODELS = {
-  FLASH: 'gemini-2.5-flash',
-  PRO: 'gemini-2.5-pro',
+  FLASH: 'gemini-3.1-flash-lite',
+  HYDROGEN: 'gemini-4-hydrogen',
+  PRO: 'gemini-4-hydrogen',
 } as const;
 
 export interface GeminiOptions {
@@ -16,35 +17,50 @@ export interface GeminiOptions {
   systemInstruction?: string;
 }
 
-// Client 1: AI Studio (Primary) using Developer API Key
+const VERTEX_PROJECT =
+  process.env.GCLOUD_PROJECT ||
+  process.env.GOOGLE_CLOUD_PROJECT ||
+  'agrisence-1dc30';
+const VERTEX_LOCATION =
+  process.env.GCLOUD_LOCATION ||
+  process.env.GOOGLE_CLOUD_LOCATION ||
+  'global';
+
+// Client 1: AI Studio using Developer API Key (when configured)
 let aiStudioClient: GoogleGenAI | null = null;
 if (process.env.GEMINI_API_KEY) {
-  aiStudioClient = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+  aiStudioClient = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, vertexai: false });
 }
 
-// Client 2: Vertex AI (Fallback) using Application Default Credentials
+// Client 2: Vertex AI using Application Default Credentials (global endpoint)
 let vertexClient: GoogleGenAI | null = null;
-if (process.env.GCLOUD_PROJECT && process.env.GCLOUD_LOCATION) {
+try {
   vertexClient = new GoogleGenAI({
-    vertexai: {
-      project: process.env.GCLOUD_PROJECT,
-      location: process.env.GCLOUD_LOCATION,
-    }
-  } as any);
-} else {
-  // If explicitly not passed, it tries to detect ADC environment variables
-  vertexClient = new GoogleGenAI({});
+    vertexai: true,
+    project: VERTEX_PROJECT,
+    location: VERTEX_LOCATION,
+  });
+} catch (err) {
+  console.warn('[Gemini] Failed to initialize Vertex AI client:', err);
 }
 
 /**
- * Executes a prompt against Google Gen AI, attempting to use the primary
- * AI Studio client first, falling back to Vertex AI if it fails.
+ * Executes a prompt against Google Gen AI, routing via Vertex AI (when configured)
+ * or AI Studio with automatic cross-model fallback between cheapest Flash-Lite and
+ * Gemini 4 Hydrogen.
  */
 export async function callGemini(prompt: any, options: GeminiOptions) {
-  const modelChain = [options.preferredModel, MODELS.FLASH];
-  
-  // Try AI Studio first, then Vertex AI
-  const clients = [aiStudioClient, vertexClient].filter(Boolean) as GoogleGenAI[];
+  const modelChain = Array.from(
+    new Set([options.preferredModel, MODELS.FLASH, MODELS.HYDROGEN])
+  );
+
+  const preferVertex =
+    process.env.GOOGLE_GENAI_USE_VERTEXAI === 'true' || !aiStudioClient;
+  const clients = (
+    preferVertex
+      ? [vertexClient, aiStudioClient]
+      : [aiStudioClient, vertexClient]
+  ).filter(Boolean) as GoogleGenAI[];
   
   if (clients.length === 0) {
     throw new Error('No Google Gen AI clients configured.');
@@ -97,14 +113,21 @@ export async function callGemini(prompt: any, options: GeminiOptions) {
 }
 
 /**
- * High-capability model for complex analytical reports
+ * High-capability model for complex analytical reports (Gemini 4 Hydrogen)
  */
 export function getReportModel() {
-  return MODELS.PRO;
+  return MODELS.HYDROGEN;
 }
 
 /**
- * Primary model for general AI flows (chatbot, disease detection, schemes, etc.)
+ * Gemini 4 Hydrogen model alias
+ */
+export function getHydrogenModel() {
+  return MODELS.HYDROGEN;
+}
+
+/**
+ * Primary cheapest model for general AI flows (chatbot, disease detection, schemes, etc.)
  */
 export function getPrimaryModel() {
   return MODELS.FLASH;

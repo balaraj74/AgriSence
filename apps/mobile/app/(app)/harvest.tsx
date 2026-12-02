@@ -115,7 +115,7 @@ function HarvestItem({ harvest, onEdit, onDelete }: HarvestItemProps) {
 }
 
 // ── FORM STATE HOOK ────────────────────────────────────────────
-function useHarvestForm(harvest: Harvest | null, crops: Crop[], userId: string | undefined, onSaved: () => void, onClose: () => void) {
+function useHarvestForm(isOpen: boolean, harvest: Harvest | null, crops: Crop[], userId: string | undefined, onSaved: () => void, onClose: () => void) {
   const [cropId, setCropId] = useState('');
   const [quantity, setQuantity] = useState('');
   const [unit, setUnit] = useState<HarvestUnit>('kg');
@@ -124,26 +124,49 @@ function useHarvestForm(harvest: Harvest | null, crops: Crop[], userId: string |
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
+    if (!isOpen) return;
     setCropId(harvest?.cropId ?? crops[0]?.id ?? '');
     setQuantity(harvest?.quantity ? harvest.quantity.toString() : '');
     setUnit(harvest?.unit ?? 'kg');
     setDateStr(harvest?.harvestDate ? format(harvest.harvestDate, 'yyyy-MM-dd') : format(new Date(), 'yyyy-MM-dd'));
     setNotes(harvest?.notes ?? '');
-  }, [harvest, crops]);
+  }, [isOpen, harvest, crops]);
 
   const handleSave = async () => {
     if (!userId) return;
     const selectedCrop = crops.find((c) => c.id === cropId);
-    const parsedDate = new Date(dateStr);
-    if (!selectedCrop || !quantity.trim() || isNaN(parsedDate.getTime())) {
-      Alert.alert('Validation Error', 'Invalid inputs.');
+    const parsedQty = parseFloat(quantity);
+    const trimmedDate = dateStr.trim();
+    const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(trimmedDate)
+      ? new Date(`${trimmedDate}T12:00:00`)
+      : new Date(NaN);
+    if (!selectedCrop || !isFinite(parsedQty) || parsedQty <= 0 || isNaN(parsedDate.getTime())) {
+      Alert.alert('Validation Error', 'Select a crop, enter a positive quantity, and use YYYY-MM-DD date format.');
       return;
     }
     setIsSaving(true);
     try {
-      const data = { cropId, cropName: selectedCrop.name, quantity: parseFloat(quantity), unit, harvestDate: parsedDate, notes: notes || undefined };
-      if (harvest) await updateHarvest(userId, harvest.id, data);
-      else await addHarvest(userId, data);
+      const trimmedNotes = notes.trim();
+      if (harvest) {
+        await updateHarvest(userId, harvest.id, {
+          cropId,
+          cropName: selectedCrop.name,
+          quantity: parsedQty,
+          unit,
+          harvestDate: parsedDate,
+          notes: trimmedNotes,
+        });
+      } else {
+        const data: Omit<Harvest, 'id'> = {
+          cropId,
+          cropName: selectedCrop.name,
+          quantity: parsedQty,
+          unit,
+          harvestDate: parsedDate,
+          ...(trimmedNotes ? { notes: trimmedNotes } : {}),
+        };
+        await addHarvest(userId, data);
+      }
       onSaved();
       onClose();
     } catch {
@@ -209,7 +232,7 @@ interface ModalProps {
 }
 function HarvestFormModal({ isOpen, onClose, harvest, crops, userId, onSaved }: ModalProps) {
   const { colors, spacing } = useTheme();
-  const state = useHarvestForm(harvest, crops, userId, onSaved, onClose);
+  const state = useHarvestForm(isOpen, harvest, crops, userId, onSaved, onClose);
 
   if (!isOpen) return null;
 

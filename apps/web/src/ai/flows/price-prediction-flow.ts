@@ -1,7 +1,7 @@
 
 'use server';
 import { z } from 'zod';
-import { callGemini, getPrimaryModel } from "@/ai/model-config";
+import { callGemini, getReportModel } from "@/ai/model-config";
 
 const PredictMarketPriceInputSchema = z.object({
   cropName: z.string().describe("The name of the crop, e.g., 'Wheat'."),
@@ -92,7 +92,7 @@ Return JSON with:
 
         try {
           const output = await callGemini(prompt, {
-            preferredModel: getPrimaryModel(),
+            preferredModel: getReportModel(),
             responseSchema: PredictMarketPriceOutputSchema,
             temperature: 0.5,
           });

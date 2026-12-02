@@ -1,6 +1,9 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Colors, type ThemeColors, type ColorScheme } from './colors';
 import { Typography, Spacing, BorderRadius, Shadows } from './typography';
+
+const THEME_STORAGE_KEY = '@agrisence/color_scheme';
 
 interface ThemeContextValue {
   colorScheme: ColorScheme;
@@ -17,9 +20,29 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // Default to light theme as per user preference
   const [colorScheme, setColorScheme] = useState<ColorScheme>('light');
+  const userSelectedRef = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    AsyncStorage.getItem(THEME_STORAGE_KEY)
+      .then((saved) => {
+        if (!cancelled && !userSelectedRef.current && (saved === 'light' || saved === 'dark')) {
+          setColorScheme(saved);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const toggleTheme = () => {
-    setColorScheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    userSelectedRef.current = true;
+    setColorScheme((prev) => {
+      const next: ColorScheme = prev === 'dark' ? 'light' : 'dark';
+      AsyncStorage.setItem(THEME_STORAGE_KEY, next).catch(() => {});
+      return next;
+    });
   };
 
   const value: ThemeContextValue = {

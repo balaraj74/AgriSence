@@ -18,11 +18,15 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { useIsFocused } from '@react-navigation/native';
+import { StatusBar } from 'expo-status-bar';
 import { useQuery } from '@tanstack/react-query';
 import { useTheme } from '../../../src/theme';
 import { useAuth } from '../../../src/hooks/useAuth';
 import { useDashboardStats } from '../../../src/hooks/useFarmerContext';
+import { useLocationStore } from '../../../src/store/location.store';
 import { getFields } from '../../../src/services/firestore';
+import { getWeather } from '../../../src/services/ai';
 import {
   Sprout,
   HeartPulse,
@@ -38,6 +42,9 @@ import {
   ArrowUpRight,
   ChevronDown,
   Sun,
+  CloudRain,
+  Cloud,
+  CloudSnow,
   Droplets,
   Wind,
   Thermometer,
@@ -243,20 +250,50 @@ function FieldCardItem({ field, isFav, onToggleFav, onPress, isDark, typography 
   );
 }
 
+// ─── WMO Weather Code Mapper ────────────────────────────────────────────────
+function describeWmoWeather(code?: number) {
+  if (code === undefined || code === null) {
+    return { status: 'Clear Sky', advice: 'Good conditions', icon: Sun };
+  }
+  if (code === 0) {
+    return { status: 'Bright & Sunny', advice: 'Ideal for field work', icon: Sun };
+  }
+  if (code >= 1 && code <= 3) {
+    return { status: 'Partly Cloudy', advice: 'Ideal for spraying', icon: CloudSun };
+  }
+  if (code >= 45 && code <= 48) {
+    return { status: 'Misty / Foggy', advice: 'Monitor moisture', icon: Cloud };
+  }
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
+    return { status: 'Rain Showers', advice: 'Delay spraying', icon: CloudRain };
+  }
+  if (code === 71 || code === 73 || code === 75 || code === 77 || code === 85 || code === 86) {
+    return { status: 'Snow', advice: 'Protect crops from frost', icon: CloudSnow };
+  }
+  if (code >= 95) {
+    return { status: 'Thunderstorm', advice: 'Protect crops & tools', icon: CloudRain };
+  }
+  return { status: 'Overcast', advice: 'Stable for growth', icon: Cloud };
+}
+
 // ─── Screen ──────────────────────────────────────────────────────────────────
 export default function DashboardScreen() {
   const { user } = useAuth();
   const router = useRouter();
+  const isFocused = useIsFocused();
   const { colors, typography, spacing, colorScheme } = useTheme();
   const insets = useSafeAreaInsets();
   const isDark = colorScheme === 'dark';
+
+  const location = useLocationStore((s) => s.location);
+  const fetchLocation = useLocationStore((s) => s.fetchLocation);
 
   const { stats, context, isLoading, refetch } = useDashboardStats(user?.uid);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCrop, setSelectedCrop] = useState<string | null>(null);
-  const [favorites, setFavorites] = useState<Record<string, boolean>>({ f1: true, f3: true });
-  const [selectedDayId, setSelectedDayId] = useState(2);
+  const [favorites, setFavorites] = useState<Record<string, boolean>>({});
+  const [selectedDayId, setSelectedDayId] = useState(0);
 
   // Firestore fields
   const { data: fieldsList, refetch: refetchFields } = useQuery({
@@ -265,37 +302,88 @@ export default function DashboardScreen() {
     enabled: !!user?.uid,
   });
 
-  // 6-day weather timeline
+  // Live weather from Open-Meteo backed AI Weather service
+  const weatherCoords = location ?? { latitude: 12.9716, longitude: 77.5946 };
+  const {
+    data: weatherData,
+    isLoading: weatherLoading,
+    refetch: refetchWeather,
+  } = useQuery({
+    queryKey: ['dashboard-weather', weatherCoords.latitude, weatherCoords.longitude],
+    queryFn: () =>
+      getWeather({ lat: weatherCoords.latitude, lon: weatherCoords.longitude }),
+    staleTime: 1000 * 60 * 15,
+  });
+
+  // 6-day weather timeline (real Open-Meteo data when available, fallback placeholders while loading)
   const weatherDays = React.useMemo(() => {
     const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const baseTemp = 28;
+
+    if (weatherData?.daily && weatherData.daily.length > 0) {
+      return weatherData.daily.slice(0, 6).map((item, i) => {
+        const d = new Date(item.date);
+        const validDate = !isNaN(d.getTime()) ? d : new Date(Date.now() + i * 86400000);
+        const wCode = i === 0 ? weatherData.current?.weatherCode : item.weatherCode;
+        const meta = describeWmoWeather(wCode);
+        const avgTemp = Math.round(
+          i === 0 && weatherData.current
+            ? weatherData.current.temperature
+            : (item.maxTemp + item.minTemp) / 2
+        );
+        const dailyItem = item as typeof item & { humidity?: number | null; windSpeed?: number | null };
+        const humidity =
+          typeof dailyItem.humidity === 'number'
+            ? dailyItem.humidity
+            : i === 0
+            ? weatherData.current?.humidity ?? null
+            : null;
+        const wind =
+          typeof dailyItem.windSpeed === 'number'
+            ? Math.round(dailyItem.windSpeed)
+            : i === 0 && weatherData.current
+            ? Math.round(weatherData.current.windSpeed)
+            : null;
+        return {
+          id: i,
+          day: dayNames[validDate.getDay()] ?? 'Day',
+          dayNum: validDate.getDate().toString().padStart(2, '0'),
+          dateStr: `${dayNames[validDate.getDay()]}, ${validDate.getDate().toString().padStart(2, '0')} ${monthNames[validDate.getMonth()]} ${validDate.getFullYear()}`,
+          temp: avgTemp,
+          humidity,
+          wind,
+          weatherStatus: meta.status,
+          advice: meta.advice,
+          icon: meta.icon,
+          isToday: i === 0,
+        };
+      });
+    }
+
     return Array.from({ length: 6 }, (_, i) => {
-      const offset = i - 2;
-      const d = new Date();
-      d.setDate(d.getDate() + offset);
+      const d = new Date(Date.now() + i * 86400000);
       return {
         id: i,
         day: dayNames[d.getDay()]!,
         dayNum: d.getDate().toString().padStart(2, '0'),
         dateStr: `${dayNames[d.getDay()]}, ${d.getDate().toString().padStart(2, '0')} ${monthNames[d.getMonth()]} ${d.getFullYear()}`,
-        temp: baseTemp + offset * 2,
-        humidity: 62 + offset * 3,
-        wind: 12 + Math.abs(offset) * 2,
-        weatherStatus: offset === 0 ? 'Bright & Sunny' : offset % 2 === 0 ? 'Partly Cloudy' : 'Light Showers',
-        advice: offset === 0 ? 'Stable for plant growth' : offset % 2 === 0 ? 'Ideal for spraying' : 'Rain expected',
-        icon: offset % 2 === 0 ? Sun : CloudSun,
-        isToday: offset === 0,
+        temp: null as number | null,
+        humidity: null as number | null,
+        wind: null as number | null,
+        weatherStatus: weatherLoading ? 'Fetching weather...' : 'Weather unavailable',
+        advice: location ? 'Tap Weather for details' : 'Enable GPS for local weather',
+        icon: CloudSun,
+        isToday: i === 0,
       };
     });
-  }, []);
+  }, [weatherData, weatherLoading, location]);
 
-  const activeDay = weatherDays[selectedDayId] ?? weatherDays[2]!;
+  const activeDay = weatherDays[selectedDayId] ?? weatherDays[0]!;
 
   // Handlers
   const handleRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([refetch(), refetchFields()]);
+    await Promise.all([refetch(), refetchFields(), fetchLocation(true), refetchWeather()]);
     setRefreshing(false);
   };
 
@@ -303,8 +391,9 @@ export default function DashboardScreen() {
     setFavorites(prev => ({ ...prev, [id]: !prev[id] }));
 
   const handleLocationTarget = () =>
-    Alert.alert('Location', 'Navigating to your nearest field.', [
-      { text: 'OK', onPress: () => router.push('/(app)/field-mapping') },
+    Alert.alert('Location', 'Open Field Mapping to view your mapped fields?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Open Map', onPress: () => router.push('/(app)/field-mapping') },
     ]);
 
   // Merge DB fields with fallback visuals
@@ -315,25 +404,32 @@ export default function DashboardScreen() {
         return {
           id: f.id,
           fieldName: f.fieldName,
-          area: parseFloat(f.area.toFixed(2)),
+          area: parseFloat(Number(f.area ?? 0).toFixed(2)),
           village: f.village,
           coordinatesText: f.centroid
             ? `${f.centroid.latitude.toFixed(4)} N | ${f.centroid.longitude.toFixed(4)} E`
             : fb.coordinatesText,
           image: fb.image,
           rating: (4.2 + (i * 0.2) % 0.8).toFixed(1),
-          crop: fb.crop,
+          crop: f.cropName || 'Mixed Crop',
         };
       });
     }
     return FALLBACK_FIELDS;
   }, [fieldsList]);
 
-  const filteredFields = finalFields.filter(
-    f =>
-      f.fieldName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      f.village.toLowerCase().includes(searchQuery.toLowerCase()),
-  );
+  const filteredFields = finalFields.filter((f) => {
+    const q = searchQuery.trim().toLowerCase();
+    const matchesQuery =
+      !q ||
+      f.fieldName.toLowerCase().includes(q) ||
+      f.village.toLowerCase().includes(q) ||
+      (f.crop || '').toLowerCase().includes(q);
+    const matchesCrop =
+      !selectedCrop ||
+      (f.crop || '').toLowerCase().includes(selectedCrop.toLowerCase());
+    return matchesQuery && matchesCrop;
+  });
 
   // Crop filter list
   const activeCropNames = context?.crops?.names ?? [];
@@ -360,6 +456,7 @@ export default function DashboardScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: screenBg }]}>
+      {isFocused && <StatusBar style="light" backgroundColor="transparent" translucent={true} />}
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 120 }}
@@ -399,7 +496,7 @@ export default function DashboardScreen() {
                 {/* Avatar — photo or initials */}
                 <TouchableOpacity
                   activeOpacity={0.85}
-                  onPress={() => router.push('/profile')}
+                  onPress={() => router.push('/(app)/(tabs)/profile')}
                   style={styles.avatarRing}
                 >
                   {hasPhoto ? (
@@ -451,7 +548,7 @@ export default function DashboardScreen() {
                         </Text>
                         <Icon size={18} color={active ? '#fff' : 'rgba(255,255,255,0.85)'} />
                         <Text style={[styles.dayPillTemp, { fontFamily: typography.fontFamily.sansBold }, active && styles.whiteText]}>
-                          {d.temp}°
+                          {d.temp !== null ? `${d.temp}°` : '--'}
                         </Text>
                         {d.isToday && (
                           <View style={styles.todayDot} />
@@ -462,13 +559,18 @@ export default function DashboardScreen() {
                 </ScrollView>
 
                 {/* Weather summary */}
-                <View style={styles.weatherSummaryRow}>
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => router.push('/(app)/weather')}
+                  style={styles.weatherSummaryRow}
+                >
                   <View>
                     <Text style={[styles.wTempText, { fontFamily: typography.fontFamily.sansBold }]}>
-                      {activeDay.temp}°C
+                      {activeDay.temp !== null ? `${activeDay.temp}°C` : '--°C'}
                     </Text>
                     <Text style={[styles.wDateText, { fontFamily: typography.fontFamily.sansMedium }]}>
                       {activeDay.isToday ? 'Today' : activeDay.day}
+                      {weatherData?.location?.name ? ` • ${weatherData.location.name}` : ''}
                     </Text>
                     <View style={styles.wLabel}>
                       <CloudSun size={13} color="rgba(255,255,255,0.8)" />
@@ -481,14 +583,14 @@ export default function DashboardScreen() {
                     <View style={styles.weatherMetaRow}>
                       <Droplets size={13} color="rgba(255,255,255,0.8)" />
                       <Text style={[styles.weatherMetaText, { fontFamily: typography.fontFamily.sans }]}>
-                        {activeDay.humidity}% Humidity
+                        {activeDay.humidity !== null ? `${activeDay.humidity}% Humidity` : '--% Humidity'}
                       </Text>
                     </View>
                     {/* Wind */}
                     <View style={styles.weatherMetaRow}>
                       <Wind size={13} color="rgba(255,255,255,0.8)" />
                       <Text style={[styles.weatherMetaText, { fontFamily: typography.fontFamily.sans }]}>
-                        {activeDay.wind} km/h Wind
+                        {activeDay.wind !== null ? `${activeDay.wind} km/h Wind` : '-- km/h Wind'}
                       </Text>
                     </View>
                     {/* Growth badge */}
@@ -499,7 +601,7 @@ export default function DashboardScreen() {
                       </Text>
                     </View>
                   </View>
-                </View>
+                </TouchableOpacity>
               </View>
 
             </View>
@@ -560,11 +662,18 @@ export default function DashboardScreen() {
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.fieldsRow}>
             {filteredFields.length === 0 ? (
-              <View style={[styles.emptyFieldCard, { backgroundColor: isDark ? '#141820' : '#ffffff', borderColor: isDark ? '#1e2533' : '#e5e7eb' }]}>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => {
+                  setSearchQuery('');
+                  setSelectedCrop(null);
+                }}
+                style={[styles.emptyFieldCard, { backgroundColor: isDark ? '#141820' : '#ffffff', borderColor: isDark ? '#1e2533' : '#e5e7eb' }]}
+              >
                 <Text style={[styles.emptyFieldText, { color: isDark ? '#8899aa' : '#6b7280', fontFamily: typography.fontFamily.sans }]}>
-                  No fields match "{searchQuery}"
+                  No matching fields. Tap to reset filters.
                 </Text>
-              </View>
+              </TouchableOpacity>
             ) : (
               filteredFields.map(f => (
                 <FieldCardItem

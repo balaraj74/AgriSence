@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { ParseSoilReportInputSchema, ParseSoilReportOutputSchema } from '@/types/soil-advisor';
 import type { ParseSoilReportInput, ParseSoilReportOutput } from '@/types/soil-advisor';
-import { callGemini, getPrimaryModel } from "@/ai/model-config";
+import { callGemini, getVisionModel } from "@/ai/model-config";
 export async function parseSoilReport(input: ParseSoilReportInput): Promise<ParseSoilReportOutput> {
 try {
   const promptText = `You are an expert AI assistant with OCR capabilities, specialized in analyzing agricultural soil test reports from India. Your task is to extract key soil health parameters from the provided document.
@@ -35,7 +35,7 @@ try {
   ];
 
   const output = await callGemini(promptPayload, {
-        preferredModel: getPrimaryModel(),
+        preferredModel: getVisionModel(),
         responseSchema: ParseSoilReportOutputSchema,
       });
   

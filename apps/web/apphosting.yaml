@@ -23,4 +23,24 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  - variable: GCLOUD_PROJECT
+    value: agrisence-1dc30
+    availability:
+      - RUNTIME
+  - variable: GCLOUD_LOCATION
+    value: global
+    availability:
+      - RUNTIME
+  - variable: GOOGLE_CLOUD_PROJECT
+    value: agrisence-1dc30
+    availability:
+      - RUNTIME
+  - variable: GOOGLE_CLOUD_LOCATION
+    value: global
+    availability:
+      - RUNTIME
+  - variable: GOOGLE_GENAI_USE_VERTEXAI
+    value: "true"
+    availability:
+      - RUNTIME
 

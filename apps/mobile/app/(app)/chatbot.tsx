@@ -47,7 +47,7 @@ interface Message {
 const LANGUAGE_OPTIONS = [
   { value: 'en-IN', label: 'English' },
   { value: 'kn-IN', label: 'Kannada (ಕನ್ನಡ)' },
-  { value: 'hi-IN', label: 'Hindi (ಕನ್ನಡ/हिन्दी)' },
+  { value: 'hi-IN', label: 'Hindi (हिन्दी)' },
 ];
 
 export default function ChatbotScreen() {
@@ -86,10 +86,8 @@ export default function ChatbotScreen() {
     Speech.stop();
     setSpeakingMessageId(message.id);
 
-    const langCode = ttsLanguage.split('-')[0] || 'en';
-
     await Speech.speak(message.text, {
-      language: langCode,
+      language: ttsLanguage,
       rate: 0.9,
       onDone: () => setSpeakingMessageId(null),
       onError: () => setSpeakingMessageId(null),
@@ -311,12 +309,27 @@ export default function ChatbotScreen() {
               {message.sender === 'bot' && message.relatedFeatures && message.relatedFeatures.length > 0 && (
                 <View style={styles.featuresContainer}>
                   {message.relatedFeatures.map((feat, idx) => {
-                    // map feature.href to appropriate app paths
-                    let routeHref = feat.href;
-                    if (feat.href.startsWith('/')) {
-                      // Adjust nextjs client pathing
-                      routeHref = feat.href.replace(/^\/?(all-farms|analytics|chatbot|crop-calendar|crops|dashboard|disease-check|expenses|fertilizer-finder|field-mapping|harvest|land-records|live-advisor|loan-assistant|market|market-matchmaking|medicinal-plants|profile|records|satellite-health|schemes|soil-advisor|statistic|tools|voice|weather)$/, '/(app)/$1');
-                    }
+                    // map web/legacy feature paths to mobile Expo Router paths
+                    const routeAliases: Record<string, string> = {
+                      '/crop-calendar': '/(app)/crops',
+                      '/crops': '/(app)/crops',
+                      '/dashboard': '/(app)/(tabs)',
+                      '/': '/(app)/(tabs)',
+                      '/profile': '/(app)/(tabs)/profile',
+                      '/records': '/(app)/(tabs)/records',
+                      '/tools': '/(app)/(tabs)/tools',
+                      '/all-farms': '/(app)/field-mapping',
+                      '/field-mapping': '/(app)/field-mapping',
+                      '/statistic': '/(app)/analytics',
+                      '/analytics': '/(app)/analytics',
+                    };
+                    const cleanHref = feat.href.trim();
+                    const routeHref =
+                      routeAliases[cleanHref] ??
+                      cleanHref.replace(
+                        /^\/?(chatbot|disease-check|expenses|fertilizer-finder|harvest|land-records|live-advisor|loan-assistant|market|market-matchmaking|medicinal-plants|satellite-health|schemes|soil-advisor|voice|weather)$/,
+                        '/(app)/$1'
+                      );
                     return (
                       <TouchableOpacity
                         key={idx}

@@ -25,7 +25,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Image from "next/image";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/use-auth";
-import { getDiagnosisHistory, type DiagnosisRecord } from "@/lib/actions/diagnoses";
+import { addDiagnosisRecord, getDiagnosisHistory } from "@/lib/actions/diagnoses";
+import type { DiagnosisRecord } from "@/types";
+import { storage } from "@/lib/firebase/config";
+import { deleteObject, ref, uploadString } from "firebase/storage";
 import { format } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -298,6 +301,37 @@ export default function DiseaseCheckPage() {
                 setFinalResult(null);
             } else {
                 setFinalResult(diagnosisResult);
+                if (user && imageUris[0]) {
+                  const storagePath = `diagnoses/${user.uid}/${Date.now()}.jpg`;
+                  const storageRef = ref(storage, storagePath);
+                  let uploaded = false;
+                  try {
+                    await uploadString(storageRef, imageUris[0], 'data_url');
+                    uploaded = true;
+                    const bucket = storage.app.options.storageBucket || 'agrisence-1dc30.firebasestorage.app';
+                    const authImageUrl = `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(storagePath)}?alt=media`;
+                    const saveRes = await addDiagnosisRecord(user.uid, {
+                      plantName: diagnosisResult.plantIdentification.plantName,
+                      diseaseName: diagnosisResult.diseaseDiagnosis.diseaseName,
+                      severity: diagnosisResult.diseaseDiagnosis.severity,
+                      confidenceScore: diagnosisResult.diseaseDiagnosis.confidenceScore,
+                      imageUrl: authImageUrl,
+                      geolocation: location,
+                    });
+                    if (!saveRes.success) {
+                      throw new Error(saveRes.error || 'Failed to save diagnosis history.');
+                    }
+                  } catch (persistErr: any) {
+                    if (uploaded) {
+                      await deleteObject(storageRef).catch(() => {});
+                    }
+                    toast({
+                      variant: 'destructive',
+                      title: 'History Save Warning',
+                      description: persistErr?.message || 'Diagnosis completed, but history could not be saved.',
+                    });
+                  }
+                }
             }
         }
     } finally {
@@ -564,6 +598,47 @@ export default function DiseaseCheckPage() {
 }
 
 
+function AuthDiagnosisImage({ src, alt }: { src: string; alt: string }) {
+    const { user } = useAuth();
+    const [resolvedSrc, setResolvedSrc] = useState<string>(src);
+
+    useEffect(() => {
+        let active = true;
+        let objectUrl: string | null = null;
+        if (!user || !src.startsWith('https://firebasestorage.googleapis.com/') || src.includes('token=')) {
+            setResolvedSrc(src);
+            return;
+        }
+        (async () => {
+            try {
+                const token = await user.getIdToken();
+                const res = await fetch(src, { headers: { Authorization: `Firebase ${token}` } });
+                if (!res.ok) return;
+                const blob = await res.blob();
+                objectUrl = URL.createObjectURL(blob);
+                if (active) setResolvedSrc(objectUrl);
+            } catch {
+                // Keep original URI fallback
+            }
+        })();
+        return () => {
+            active = false;
+            if (objectUrl) URL.revokeObjectURL(objectUrl);
+        };
+    }, [src, user]);
+
+    return (
+        <Image
+            src={resolvedSrc}
+            alt={alt}
+            fill
+            unoptimized={resolvedSrc.startsWith('blob:') || resolvedSrc.startsWith('https://firebasestorage.googleapis.com/')}
+            sizes="80px"
+            className="rounded-md object-cover"
+        />
+    );
+}
+
 function DiagnosisHistoryTab() {
     const { user } = useAuth();
     const [history, setHistory] = useState<DiagnosisRecord[]>([]);
@@ -609,12 +684,9 @@ function DiagnosisHistoryTab() {
                 <Card key={record.id}>
                     <CardContent className="p-4 flex items-center gap-4">
                         <div className="relative h-20 w-20 flex-shrink-0">
-                            <Image
+                            <AuthDiagnosisImage
                                 src={record.imageUrl}
                                 alt={`Diagnosed ${record.plantName}`}
-                                fill
-                                sizes="80px"
-                                className="rounded-md object-cover"
                             />
                         </div>
                         <div className="flex-1 space-y-1">

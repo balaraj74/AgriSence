@@ -12,6 +12,10 @@ interface AuthState {
   initialize: () => () => void; // returns unsubscribe
 }
 
+let subscriberCount = 0;
+let sharedUnsubscribe: (() => void) | null = null;
+let sharedTimeoutId: ReturnType<typeof setTimeout> | null = null;
+
 export const useAuthStore = create<AuthState>()(
   subscribeWithSelector((set) => ({
     user: null,
@@ -22,24 +26,40 @@ export const useAuthStore = create<AuthState>()(
     setLoading: (isLoading) => set({ isLoading }),
 
     initialize: () => {
-      const timeoutId = setTimeout(() => {
-        set((state) => {
-          if (state.isLoading) {
-            console.warn('[AuthStore] Auth initialization timed out, forcing isLoading to false');
-            return { isLoading: false, isInitialized: true };
-          }
-          return {};
-        });
-      }, 2500);
+      subscriberCount += 1;
 
-      const unsubscribe = onAuthStateChanged((user) => {
-        clearTimeout(timeoutId);
-        set({ user, isLoading: false, isInitialized: true });
-      });
+      if (!sharedUnsubscribe) {
+        sharedTimeoutId = setTimeout(() => {
+          set((state) => {
+            if (state.isLoading) {
+              console.warn('[AuthStore] Auth initialization timed out, forcing isLoading to false');
+              return { isLoading: false, isInitialized: true };
+            }
+            return {};
+          });
+        }, 2500);
+
+        sharedUnsubscribe = onAuthStateChanged((user) => {
+          if (sharedTimeoutId) {
+            clearTimeout(sharedTimeoutId);
+            sharedTimeoutId = null;
+          }
+          set({ user, isLoading: false, isInitialized: true });
+        });
+      }
 
       return () => {
-        clearTimeout(timeoutId);
-        unsubscribe();
+        subscriberCount = Math.max(0, subscriberCount - 1);
+        if (subscriberCount === 0) {
+          if (sharedTimeoutId) {
+            clearTimeout(sharedTimeoutId);
+            sharedTimeoutId = null;
+          }
+          if (sharedUnsubscribe) {
+            sharedUnsubscribe();
+            sharedUnsubscribe = null;
+          }
+        }
       };
     },
   }))

@@ -24,6 +24,9 @@ import { Button } from '../../src/components/ui/Button';
 import { Card } from '../../src/components/ui/Card';
 import * as Speech from 'expo-speech';
 import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system';
+import storage from '@react-native-firebase/storage';
+import { useQueryClient } from '@tanstack/react-query';
 import { useLocationStore } from '../../src/store/location.store';
 import {
   LocateFixed,
@@ -60,9 +63,60 @@ const LANGUAGE_OPTIONS = [
   { value: 'Telugu', label: 'Telugu (తెలుగు)' },
 ];
 
+function AuthStorageImage({
+  uri,
+  user,
+  style,
+}: {
+  uri: string;
+  user: ReturnType<typeof useAuth>['user'];
+  style: any;
+}) {
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const needsAuthHeader =
+    !!uri &&
+    uri.startsWith('https://firebasestorage.googleapis.com/') &&
+    !uri.includes('token=');
+
+  useEffect(() => {
+    let active = true;
+    if (!needsAuthHeader || !user) {
+      setAuthToken(null);
+      return;
+    }
+    user
+      .getIdToken()
+      .then((token) => {
+        if (active) setAuthToken(token);
+      })
+      .catch(() => {
+        if (active) setAuthToken(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [needsAuthHeader, uri, user]);
+
+  if (needsAuthHeader && !authToken) {
+    return <View style={[style, { backgroundColor: '#1f293720' }]} />;
+  }
+
+  return (
+    <Image
+      source={
+        needsAuthHeader && authToken
+          ? { uri, headers: { Authorization: `Firebase ${authToken}` } }
+          : { uri }
+      }
+      style={style}
+    />
+  );
+}
+
 export default function DiseaseCheckScreen() {
   const { user } = useAuth();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { colors, typography, spacing, borderRadius, shadows } = useTheme();
 
   // Core States
@@ -111,6 +165,20 @@ export default function DiseaseCheckScreen() {
 
 
 
+  const assetToDataUri = async (asset: ImagePicker.ImagePickerAsset) => {
+    const mimeType = asset.mimeType || 'image/jpeg';
+    let base64 = asset.base64;
+    if (!base64 && asset.uri) {
+      base64 = await FileSystem.readAsStringAsync(asset.uri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+    }
+    if (!base64) {
+      throw new Error('Could not read image data.');
+    }
+    return `data:${mimeType};base64,${base64}`;
+  };
+
   // Image Picking
   const handleCapturePhoto = async () => {
     setErrorMsg(null);
@@ -130,8 +198,7 @@ export default function DiseaseCheckScreen() {
 
       if (!result.canceled && result.assets && result.assets[0]) {
         const asset = result.assets[0];
-        const mimeType = asset.mimeType || 'image/jpeg';
-        const dataUri = `data:${mimeType};base64,${asset.base64}`;
+        const dataUri = await assetToDataUri(asset);
         setImageFiles((prev) => [...prev, { uri: asset.uri, dataUri }].slice(0, 5));
       }
     } catch (e) {
@@ -158,8 +225,7 @@ export default function DiseaseCheckScreen() {
 
       if (!result.canceled && result.assets && result.assets[0]) {
         const asset = result.assets[0];
-        const mimeType = asset.mimeType || 'image/jpeg';
-        const dataUri = `data:${mimeType};base64,${asset.base64}`;
+        const dataUri = await assetToDataUri(asset);
         setImageFiles((prev) => [...prev, { uri: asset.uri, dataUri }].slice(0, 5));
       }
     } catch (e) {
@@ -204,6 +270,45 @@ export default function DiseaseCheckScreen() {
         setErrorMsg(diagnosisResult.plantIdentification.plantName || 'AI could not recognize a plant in the image. Please make sure the photo is clear and contains a leaf.');
       } else {
         setFinalResult(diagnosisResult);
+
+        // Save scan record as the signed-in user so Storage & Firestore owner rules pass
+        let uploadedRef: ReturnType<ReturnType<typeof storage>['ref']> | null = null;
+        try {
+          const primaryImage = imageFiles[0]!;
+          let storedImageUrl = primaryImage.uri;
+          if (!storedImageUrl.startsWith('http://') && !storedImageUrl.startsWith('https://')) {
+            const storagePath = `diagnoses/${user.uid}/${Date.now()}.jpg`;
+            uploadedRef = storage().ref(storagePath);
+            await uploadedRef.putFile(primaryImage.uri);
+            const bucket =
+              storage().app.options.storageBucket || 'agrisence-1dc30.firebasestorage.app';
+            storedImageUrl = `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(storagePath)}?alt=media`;
+          }
+
+          await addDiagnosisRecord(user.uid, {
+            plantName: diagnosisResult.plantIdentification.plantName,
+            diseaseName: diagnosisResult.diseaseDiagnosis.diseaseName,
+            severity: diagnosisResult.diseaseDiagnosis.severity,
+            confidenceScore: diagnosisResult.diseaseDiagnosis.confidenceScore,
+            imageUrl: storedImageUrl,
+            timestamp: new Date(),
+            geolocation: location,
+          });
+
+          queryClient.invalidateQueries({ queryKey: ['farmer-context'] });
+          if (activeTab === 'history') {
+            fetchHistory();
+          }
+        } catch (persistErr: any) {
+          if (uploadedRef) {
+            await uploadedRef.delete().catch(() => {});
+          }
+          console.warn('Could not save diagnosis history:', persistErr);
+          Alert.alert(
+            'History Save Failed',
+            persistErr?.message || 'Diagnosis succeeded, but the record could not be saved to history.'
+          );
+        }
       }
     } catch (e: any) {
       console.error(e);
@@ -321,7 +426,7 @@ export default function DiseaseCheckScreen() {
                   </View>
                 ) : (
                   <TouchableOpacity
-                    onPress={handleGetLocation}
+                    onPress={() => handleGetLocation(true)}
                     disabled={isLoadingLocation}
                     style={[styles.acquireBtn, { backgroundColor: colors.secondary }]}
                     activeOpacity={0.7}
@@ -665,7 +770,7 @@ export default function DiseaseCheckScreen() {
                     style={[styles.historyItemCard, { backgroundColor: colors.card, borderColor: colors.border }]}
                     activeOpacity={0.7}
                   >
-                    <Image source={{ uri: record.imageUrl }} style={styles.historyThumbnail} />
+                    <AuthStorageImage uri={record.imageUrl} user={user} style={styles.historyThumbnail} />
                     <View style={styles.historyItemContent}>
                       <Text numberOfLines={1} style={[styles.historyPlant, { color: colors.foreground, fontFamily: typography.fontFamily.sansSemiBold }]}>
                         {record.plantName}
@@ -744,7 +849,11 @@ export default function DiseaseCheckScreen() {
 
             {selectedHistoryRecord && (
               <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.detailScroll}>
-                <Image source={{ uri: selectedHistoryRecord.imageUrl }} style={[styles.detailImage, { borderRadius: borderRadius.lg }]} />
+                <AuthStorageImage
+                  uri={selectedHistoryRecord.imageUrl}
+                  user={user}
+                  style={[styles.detailImage, { borderRadius: borderRadius.lg }]}
+                />
 
                 <View style={styles.detailMetaRow}>
                   <View>
@@ -780,7 +889,10 @@ export default function DiseaseCheckScreen() {
                     </Text>
                   </View>
                   <Text style={[styles.detailMetaVal, { color: colors.mutedForeground, fontFamily: typography.fontFamily.sans }]}>
-                    {selectedHistoryRecord.geolocation.latitude.toFixed(6)}, {selectedHistoryRecord.geolocation.longitude.toFixed(6)}
+                    {selectedHistoryRecord.geolocation?.latitude != null &&
+                    selectedHistoryRecord.geolocation?.longitude != null
+                      ? `${selectedHistoryRecord.geolocation.latitude.toFixed(6)}, ${selectedHistoryRecord.geolocation.longitude.toFixed(6)}`
+                      : 'Location not recorded'}
                   </Text>
                 </View>
 
@@ -801,10 +913,13 @@ export default function DiseaseCheckScreen() {
                   onPress={() => {
                     const rec = selectedHistoryRecord;
                     setSelectedHistoryRecord(null);
+                    setFinalResult(null);
+                    setErrorMsg(null);
                     setActiveTab('new');
-                    setLocation(rec.geolocation);
-                    setImageFiles([{ uri: rec.imageUrl, dataUri: rec.imageUrl }]); // Send imageUrl since backend accepts downloadURLs or dataUri base64! Wait, let's make sure it runs correctly.
-                    // Wait, rerun can happen by setting these states!
+                    if (rec.geolocation) {
+                      setLocation(rec.geolocation);
+                    }
+                    setImageFiles([{ uri: rec.imageUrl, dataUri: rec.imageUrl }]);
                   }}
                   variant="outline"
                   style={{ marginTop: spacing[4] }}

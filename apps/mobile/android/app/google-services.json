@@ -10,10 +10,47 @@
       "client_info": {
         "mobilesdk_app_id": "1:948776556057:android:d250cc852dfb6e2d01bc88",
         "android_client_info": {
+          "package_name": "com.agrisence"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "948776556057-k7njbrv2m3d88f23irtpgjq71pl0g046.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDO_VMKZ1CZOn9vx5HBtG2q1mrtcdkF10g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "948776556057-k7njbrv2m3d88f23irtpgjq71pl0g046.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:948776556057:android:618504e3aa2dd23201bc88",
+        "android_client_info": {
           "package_name": "com.agrisence.app"
         }
       },
       "oauth_client": [
+        {
+          "client_id": "948776556057-jmum11nhdna098mn4rciresv83s6n38h.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.agrisence.app",
+            "certificate_hash": "5e8f16062ea3cd2c4a0d547876baa6f38cabf625"
+          }
+        },
         {
           "client_id": "948776556057-k7njbrv2m3d88f23irtpgjq71pl0g046.apps.googleusercontent.com",
           "client_type": 3

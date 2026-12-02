@@ -9,14 +9,21 @@ import {
   Platform,
   ScrollView,
   Image,
+  Modal,
+  Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme';
 import { Button } from '../../src/components/ui/Button';
 import { Input } from '../../src/components/ui/Input';
-import { signInWithEmail, signUpWithEmail } from '../../src/services/auth';
-import { useAuthStore } from '../../src/store/auth.store';
-import { Sprout, Eye, EyeOff } from 'lucide-react-native';
+import {
+  signInWithEmail,
+  signUpWithEmail,
+  signInWithGoogleNative,
+  sendPasswordReset,
+  getAuthErrorMessage,
+} from '../../src/services/auth';
+import { Eye, EyeOff } from 'lucide-react-native';
 
 export default function AuthScreen() {
   const router = useRouter();
@@ -28,41 +35,83 @@ export default function AuthScreen() {
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const isAuthPendingRef = React.useRef(false);
+  const isAuthPending = isLoading || isGoogleLoading;
   const [showPassword, setShowPassword] = useState(false);
+  const [showResetModal, setShowResetModal] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [isResetting, setIsResetting] = useState(false);
 
   const handleAuth = async () => {
-    if (!email.trim() || !password.trim() || (!isLogin && !name.trim())) {
+    if (isAuthPendingRef.current || isAuthPending) return;
+    const trimmedEmail = email.trim();
+    const trimmedName = name.trim();
+    if (!trimmedEmail || !password || (!isLogin && !trimmedName)) {
       setError('Please fill in all fields.');
       return;
     }
+    if (!/^\S+@\S+\.\S+$/.test(trimmedEmail)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (!isLogin && password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+
+    isAuthPendingRef.current = true;
     setError('');
     setIsLoading(true);
     try {
       if (isLogin) {
-        await signInWithEmail(email, password);
+        await signInWithEmail(trimmedEmail, password);
       } else {
-        await signUpWithEmail(email, password, name);
+        await signUpWithEmail(trimmedEmail, password, trimmedName);
       }
-      // Wait for auth store to pick up state, then redirect
       router.replace('/(app)' as any);
     } catch (err: any) {
-      setError(err.message || 'An error occurred during authentication.');
+      setError(getAuthErrorMessage(err));
     } finally {
+      isAuthPendingRef.current = false;
       setIsLoading(false);
     }
   };
 
-  const handleGoogleSignIn = () => {
-    // In dev, we can bypass Google sign in if services aren't fully configured
-    // and log in with a test user, or just mock it.
-    // Let's implement Google sign in layout styling
+  const handleGoogleSignIn = async () => {
+    if (isAuthPendingRef.current || isAuthPending) return;
+    isAuthPendingRef.current = true;
     setError('');
-    setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      // Fallback bypass for simulator/testing
-      router.replace('/(app)' as any);
-    }, 1000);
+    setIsGoogleLoading(true);
+    try {
+      const cred = await signInWithGoogleNative();
+      if (cred) {
+        router.replace('/(app)' as any);
+      }
+    } catch (err: any) {
+      setError(getAuthErrorMessage(err));
+    } finally {
+      isAuthPendingRef.current = false;
+      setIsGoogleLoading(false);
+    }
+  };
+
+  const handleSendReset = async () => {
+    const targetEmail = resetEmail.trim();
+    if (!/^\S+@\S+\.\S+$/.test(targetEmail)) {
+      Alert.alert('Invalid Email', 'Please enter a valid email address.');
+      return;
+    }
+    setIsResetting(true);
+    try {
+      await sendPasswordReset(targetEmail);
+      setShowResetModal(false);
+      Alert.alert('Reset Link Sent', `Check ${targetEmail} for password reset instructions.`);
+    } catch (err: any) {
+      Alert.alert('Reset Failed', getAuthErrorMessage(err));
+    } finally {
+      setIsResetting(false);
+    }
   };
 
   return (
@@ -152,6 +201,27 @@ export default function AuthScreen() {
               </TouchableOpacity>
             </View>
 
+            {isLogin && (
+              <TouchableOpacity
+                onPress={() => {
+                  setResetEmail(email.trim());
+                  setShowResetModal(true);
+                }}
+                style={{ alignSelf: 'flex-end', marginTop: -6 }}
+                activeOpacity={0.7}
+              >
+                <Text
+                  style={{
+                    color: colors.primary,
+                    fontFamily: typography.fontFamily.sansMedium,
+                    fontSize: typography.fontSize.sm,
+                  }}
+                >
+                  Forgot Password?
+                </Text>
+              </TouchableOpacity>
+            )}
+
             {error ? (
               <Text
                 style={[
@@ -171,6 +241,7 @@ export default function AuthScreen() {
               variant="default"
               size="lg"
               isLoading={isLoading}
+              disabled={isAuthPending}
               onPress={handleAuth}
               style={[styles.submitButton, { marginTop: spacing[4] }]}
             >
@@ -200,6 +271,8 @@ export default function AuthScreen() {
           <Button
             variant="outline"
             size="lg"
+            isLoading={isGoogleLoading}
+            disabled={isLoading || isGoogleLoading}
             onPress={handleGoogleSignIn}
             style={styles.googleButton}
           >
@@ -219,7 +292,13 @@ export default function AuthScreen() {
             >
               {isLogin ? "Don't have an account? " : 'Already have an account? '}
             </Text>
-            <TouchableOpacity onPress={() => setIsLogin(!isLogin)} activeOpacity={0.7}>
+            <TouchableOpacity
+              onPress={() => {
+                setError('');
+                setIsLogin(!isLogin);
+              }}
+              activeOpacity={0.7}
+            >
               <Text
                 style={[
                   styles.toggleLink,
@@ -236,6 +315,47 @@ export default function AuthScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <Modal
+        visible={showResetModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowResetModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, { color: colors.foreground, fontFamily: typography.fontFamily.sansBold }]}>
+              Reset Password
+            </Text>
+            <Text style={[styles.modalDesc, { color: colors.mutedForeground, fontFamily: typography.fontFamily.sans }]}>
+              Enter your registered email to receive a password reset link.
+            </Text>
+            <Input
+              label="Email Address"
+              placeholder="farmer@agrisence.org"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              value={resetEmail}
+              onChangeText={setResetEmail}
+            />
+            <View style={{ flexDirection: 'row', gap: 12, marginTop: 16 }}>
+              <Button
+                variant="outline"
+                label="Cancel"
+                style={{ flex: 1 }}
+                onPress={() => setShowResetModal(false)}
+                disabled={isResetting}
+              />
+              <Button
+                label="Send Link"
+                style={{ flex: 1 }}
+                isLoading={isResetting}
+                onPress={handleSendReset}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -317,4 +437,24 @@ const styles = StyleSheet.create({
   },
   toggleText: {},
   toggleLink: {},
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  modalCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 20,
+    gap: 10,
+  },
+  modalTitle: {
+    fontSize: 18,
+  },
+  modalDesc: {
+    fontSize: 13,
+    lineHeight: 18,
+    marginBottom: 4,
+  },
 });

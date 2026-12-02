@@ -43,6 +43,31 @@ import {
 
 const { width } = Dimensions.get('window');
 
+function hashPairHex(a: string, b: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  const input = `${a}\u0000${b}`;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 = Math.imul(h2 ^ ch, 0x85ebca6b);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+function buildMarketPriceDocId(cropName?: string, market?: string): string {
+  const rawCrop = (cropName || 'crop').trim() || 'crop';
+  const rawMarket = (market || 'market').trim() || 'market';
+  const encoded = `${encodeURIComponent(rawCrop)}__${encodeURIComponent(rawMarket)}`;
+  if (encoded.length <= 400 && encoded !== '.' && encoded !== '..') {
+    return encoded;
+  }
+  const slugCrop = rawCrop.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 32) || 'crop';
+  const slugMarket = rawMarket.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 32) || 'market';
+  return `${slugCrop}_${slugMarket}_${hashPairHex(rawCrop, rawMarket)}`;
+}
+
 // Trend Indicator Component
 const PriceTrend = ({ value }: { value: number }) => {
   const { colors, typography } = useTheme();
@@ -84,6 +109,7 @@ export default function MarketScreen() {
   const [selectedMarket, setSelectedMarket] = useState('');
   const [predictionError, setPredictionError] = useState<string | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [initialError, setInitialError] = useState<string | null>(null);
 
   const fetchPrices = async (userQuery = '') => {
     if (userQuery) {
@@ -91,6 +117,7 @@ export default function MarketScreen() {
       setSearchError(null);
     } else {
       setIsInitialLoading(true);
+      setInitialError(null);
     }
 
     try {
@@ -104,11 +131,12 @@ export default function MarketScreen() {
       if (user?.uid && result.prices && result.prices.length > 0) {
         const batch = firestore().batch();
         result.prices.forEach((price) => {
+          const docId = buildMarketPriceDocId(price.cropName, price.market);
           const docRef = firestore()
             .collection('users')
             .doc(user.uid)
             .collection('marketPrices')
-            .doc(`${price.cropName.replace(/\s+/g, '_')}_${price.market.replace(/\s+/g, '_')}`);
+            .doc(docId);
           batch.set(
             docRef,
             {
@@ -126,7 +154,12 @@ export default function MarketScreen() {
       }
     } catch (error: any) {
       console.error('Price fetch error:', error);
-      setSearchError('Could not load market prices. Please try again.');
+      const errText = 'Could not load market prices. Please try again.';
+      if (userQuery) {
+        setSearchError(errText);
+      } else {
+        setInitialError(errText);
+      }
     } finally {
       setIsSearching(false);
       setIsInitialLoading(false);
@@ -182,22 +215,23 @@ export default function MarketScreen() {
     return colors.mutedForeground;
   };
 
+  const safeFormatDate = (dateStr: string, fmt: string) => {
+    try {
+      const parsed = parseISO(dateStr);
+      return isNaN(parsed.getTime()) ? dateStr : format(parsed, fmt);
+    } catch {
+      return dateStr;
+    }
+  };
+
   // Configure react-native-gifted-charts configuration dynamically
   const getForecastChartConfig = () => {
     if (!prediction?.forecast || prediction.forecast.length === 0) return { data: [], yAxisOffset: 0, maxValue: 100 };
-    const chartData = prediction.forecast.map((f) => {
-      let label = '';
-      try {
-        label = format(parseISO(f.date), 'd MMM');
-      } catch {
-        label = f.date;
-      }
-      return {
-        value: f.predictedPrice,
-        label,
-        dataPointText: `₹${f.predictedPrice}`,
-      };
-    });
+    const chartData = prediction.forecast.map((f) => ({
+      value: f.predictedPrice,
+      label: safeFormatDate(f.date, 'd MMM'),
+      dataPointText: `₹${f.predictedPrice}`,
+    }));
 
     const prices = chartData.map((d) => d.value);
     const maxVal = Math.max(...prices);
@@ -313,8 +347,8 @@ export default function MarketScreen() {
 
                   <View style={[styles.badgeContainer, { backgroundColor: `${colors.primary}15` }]}>
                     <Text style={[styles.badgeText, { color: colors.primary, fontFamily: typography.fontFamily.sansBold }]}>
-                      {prediction.expectedChange && prediction.expectedChange >= 0 ? '+' : ''}
-                      {prediction.expectedChange?.toFixed(1)}% in 7d
+                      {prediction.expectedChange !== undefined && prediction.expectedChange >= 0 ? '+' : ''}
+                      {(prediction.expectedChange ?? 0).toFixed(1)}% in 7d
                     </Text>
                   </View>
                 </View>
@@ -381,7 +415,7 @@ export default function MarketScreen() {
                   {prediction.forecast.map((item, idx) => (
                     <View key={idx} style={[styles.forecastRow, { borderBottomColor: colors.border }]}>
                       <Text style={[styles.rowDate, { color: colors.foreground, fontFamily: typography.fontFamily.sans }]}>
-                        {format(parseISO(item.date), 'EEE, MMM d')}
+                        {safeFormatDate(item.date, 'EEE, MMM d')}
                       </Text>
                       <Text style={[styles.rowPrice, { color: colors.foreground, fontFamily: typography.fontFamily.sansBold }]}>
                         ₹{item.predictedPrice.toLocaleString('en-IN')}
@@ -539,6 +573,11 @@ export default function MarketScreen() {
             )}
           </CardHeader>
           <CardContent style={[styles.cardContent, { paddingTop: 0 }]}>
+            {initialError && searchResult?.prices && searchResult.prices.length > 0 && (
+              <Text style={{ color: colors.destructive, fontFamily: typography.fontFamily.sansMedium, fontSize: 13, marginBottom: 10 }}>
+                {initialError}
+              </Text>
+            )}
             {isInitialLoading ? (
               <View style={{ gap: 12 }}>
                 <Skeleton width="100%" height={40} />
@@ -577,10 +616,17 @@ export default function MarketScreen() {
               </View>
             ) : (
               <View style={styles.noDataView}>
-                <HelpCircle size={32} color={colors.mutedForeground} style={{ marginBottom: 8 }} />
-                <Text style={[styles.noDataText, { color: colors.mutedForeground, fontFamily: typography.fontFamily.sans }]}>
-                  No market price data available at this time.
+                <HelpCircle size={32} color={initialError ? colors.destructive : colors.mutedForeground} style={{ marginBottom: 8 }} />
+                <Text style={[styles.noDataText, { color: initialError ? colors.destructive : colors.mutedForeground, fontFamily: typography.fontFamily.sans }]}>
+                  {initialError || 'No market price data available at this time.'}
                 </Text>
+                <Button
+                  label="Retry"
+                  variant="outline"
+                  size="sm"
+                  onPress={() => fetchPrices()}
+                  style={{ marginTop: 12 }}
+                />
               </View>
             )}
           </CardContent>

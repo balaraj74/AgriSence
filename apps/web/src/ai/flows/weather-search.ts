@@ -98,12 +98,10 @@ try {
     Data:
     ${JSON.stringify(structuredData, null, 2)}`;
     
-    const responseText = await callGemini(promptText, {
+    const output = await callGemini(promptText, {
       preferredModel: getPrimaryModel(),
       responseSchema: z.object({ summary: GetWeatherInfoOutputSchema.shape.summary })
     });
-    
-    const output = JSON.parse(responseText);
     
     if (output?.summary) {
       summary = output.summary;

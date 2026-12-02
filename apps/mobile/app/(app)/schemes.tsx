@@ -9,6 +9,7 @@ import {
   Linking,
   Keyboard,
   RefreshControl,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../src/theme';
@@ -84,14 +85,10 @@ export default function SchemesScreen() {
   const handleOpenLink = async (url: string) => {
     if (!url || url === '#') return;
     try {
-      const supported = await Linking.canOpenURL(url);
-      if (supported) {
-        await Linking.openURL(url);
-      } else {
-        alert("Cannot open this URL");
-      }
+      await Linking.openURL(url);
     } catch (error) {
-      console.error("Failed to open URL:", error);
+      console.error('Failed to open URL:', error);
+      Alert.alert('Cannot Open Link', 'Unable to open this website on your device.');
     }
   };
 

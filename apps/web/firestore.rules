@@ -1,20 +1,405 @@
-
 rules_version = '2';
+
+// ============================================================================
+// Assumed Data Model (AgriSence — Web & Mobile)
+// ============================================================================
+//
+// All farmer data is strictly scoped under /users/{userId}/...
+//
+// Document: /users/{userId}
+//   - displayName: string (optional, <= 100)
+//   - email: string (optional, <= 254)
+//   - photoURL: string (optional, <= 2000)
+//   - fcmTokens: list<string> (optional, <= 20)
+//   - preferences: map (optional, <= 20 keys)
+//   - createdAt, updatedAt, lastUpdated: timestamp (optional)
+//
+// Collection: /users/{userId}/crops/{cropId}
+//   - name: string (required, 1..120)
+//   - status: string (required, 'Planned' | 'Growing' | 'Harvested')
+//   - plantedDate: timestamp | null (optional)
+//   - harvestDate: timestamp | null (optional)
+//   - notes: string | null (optional, <= 2000)
+//   - calendar: list (optional, <= 100 items)
+//   - region: string | null (optional, <= 120)
+//
+// Collection: /users/{userId}/expenses/{expenseId}
+//   - name: string (required, 1..150)
+//   - category: string (required, 'Seeds' | 'Fertilizer' | 'Labor' | 'Equipment' | 'Other')
+//   - amount: number (required, >= 0)
+//   - date: timestamp (required)
+//   - notes: string | null (optional, <= 2000)
+//
+// Collection: /users/{userId}/harvests/{harvestId}
+//   - cropId: string (required, 1..128)
+//   - cropName: string (required, 1..120)
+//   - quantity: number (required, > 0)
+//   - unit: string (required, 'kg' | 'quintal' | 'tonne')
+//   - harvestDate: timestamp (required)
+//   - notes: string | null (optional, <= 2000)
+//
+// Collection: /users/{userId}/fields/{fieldId}
+//   - fieldName: string (required, 1..120)
+//   - surveyNumber: string (required, 1..80)
+//   - village: string (required, 1..120)
+//   - area: number (required, >= 0)
+//   - perimeter: number (required, >= 0)
+//   - coordinates: list (required, <= 500 points)
+//   - centroid: latlng | map (required)
+//   - cropId: string | null (optional, <= 128)
+//   - cropName: string | null (optional, <= 120)
+//
+// Collection: /users/{userId}/diagnoses/{diagnosisId}
+//   - plantName: string (required, 1..200)
+//   - diseaseName: string (required, 1..200)
+//   - severity: string (required, 'Low' | 'Medium' | 'High' | 'Unknown')
+//   - confidenceScore: number (required, 0..1)
+//   - imageUrl: string (required, <= 2000)
+//   - timestamp: timestamp (required)
+//   - geolocation: map | latlng | null (optional)
+//
+// Collection: /users/{userId}/marketPrices/{priceId}
+//   - cropName: string (required, 1..150)
+//   - market: string (required, 1..200)
+//   - unit: string (required, 1..50)
+//   - price, trend: number (required)
+//   - updatedAt: timestamp (optional)
+//
+// Collection: /users/{userId}/aiResults/{docId}
+//   - latestWeather / latestMarketPrices payloads + timestamp
+//
+// Collection: /users/{userId}/satelliteAnalyses/{analysisId}
+//   - fieldId, fieldName, overallHealth, healthScore, advice, timestamp
+//
+// Collection: /users/{userId}/chatHistory/{messageId}
+//   - role, content, suggestedFollowups, confidence, timestamp
+//
+// Collection: /users/{userId}/uploads/{uploadId}
+//   - name, type, size, url, uploadedAt
+// ============================================================================
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // This rule allows anyone with your Firestore database reference to view, edit,
-    // and delete all data in your Firestore database. It is useful for getting
-    // started, but it is configured to expire after 30 days because it
-    // leaves your app open to attackers. At that time, all client
-    // requests to your Firestore database will be denied.
-    //
-    // Make sure to write security rules for your app before that time, or else
-    // your app will lose access to Firestore. For more information on securing
-    // your database, see the Firestore documentation:
-    // https://firebase.google.com/docs/firestore/security/get-started
+
+    // Default deny
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
+    }
+
+    // ── Helper Functions ────────────────────────────────────────────────────
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidNonEmptyString(data, field, maxLen) {
+      return data[field] is string &&
+             data[field].size() >= 1 &&
+             data[field].size() <= maxLen;
+    }
+
+    function isValidOptionalNullableString(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalTimestamp(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             data[field] is timestamp;
+    }
+
+    function isValidUrlOrEmpty(val, maxLen) {
+      return val is string &&
+             val.size() <= maxLen &&
+             (val == '' || val.matches('^https?://[A-Za-z0-9._-]+(:[0-9]+)?([/?#].*)?$'));
+    }
+
+    function isValidTokenAt(listVal, idx) {
+      return listVal.size() <= idx ||
+             (listVal[idx] is string && listVal[idx].size() >= 1 && listVal[idx].size() <= 512);
+    }
+
+    function isValidFcmTokens5(tokens, start) {
+      return tokens.size() <= start || (
+        isValidTokenAt(tokens, start) &&
+        isValidTokenAt(tokens, start + 1) &&
+        isValidTokenAt(tokens, start + 2) &&
+        isValidTokenAt(tokens, start + 3) &&
+        isValidTokenAt(tokens, start + 4)
+      );
+    }
+
+    function isValidFcmTokens(tokens) {
+      return tokens is list &&
+             tokens.size() <= 20 &&
+             isValidFcmTokens5(tokens, 0) &&
+             isValidFcmTokens5(tokens, 5) &&
+             isValidFcmTokens5(tokens, 10) &&
+             isValidFcmTokens5(tokens, 15);
+    }
+
+    function isValidCoordPoint(pt) {
+      return pt is latlng ||
+             (pt is map &&
+              pt.keys().hasAll(['latitude', 'longitude']) &&
+              pt.keys().hasOnly(['latitude', 'longitude']) &&
+              pt.latitude is number && pt.latitude >= -90 && pt.latitude <= 90 &&
+              pt.longitude is number && pt.longitude >= -180 && pt.longitude <= 180);
+    }
+
+    function isCoordSlice5(coords, start) {
+      return coords.size() <= start || (
+        isValidCoordPoint(coords[start]) &&
+        (coords.size() <= start + 1 || isValidCoordPoint(coords[start + 1])) &&
+        (coords.size() <= start + 2 || isValidCoordPoint(coords[start + 2])) &&
+        (coords.size() <= start + 3 || isValidCoordPoint(coords[start + 3])) &&
+        (coords.size() <= start + 4 || isValidCoordPoint(coords[start + 4]))
+      );
+    }
+
+    function isCoordSlice25(coords, start) {
+      return coords.size() <= start || (
+        isCoordSlice5(coords, start) &&
+        isCoordSlice5(coords, start + 5) &&
+        isCoordSlice5(coords, start + 10) &&
+        isCoordSlice5(coords, start + 15) &&
+        isCoordSlice5(coords, start + 20)
+      );
+    }
+
+    function isCoordSlice100(coords, start) {
+      return coords.size() <= start || (
+        isCoordSlice25(coords, start) &&
+        isCoordSlice25(coords, start + 25) &&
+        isCoordSlice25(coords, start + 50) &&
+        isCoordSlice25(coords, start + 75)
+      );
+    }
+
+    function isValidCoordinateList(coords) {
+      return coords is list &&
+             coords.size() >= 3 &&
+             coords.size() <= 500 &&
+             isCoordSlice100(coords, 0) &&
+             isCoordSlice100(coords, 100) &&
+             isCoordSlice100(coords, 200) &&
+             isCoordSlice100(coords, 300) &&
+             isCoordSlice100(coords, 400);
+    }
+
+    // ── Domain Validators ───────────────────────────────────────────────────
+
+    function isValidUserDoc(data) {
+      return hasOnlyAllowedFields([
+               'displayName', 'email', 'photoURL',
+               'fcmTokens', 'preferences',
+               'createdAt', 'updatedAt', 'lastUpdated'
+             ]) &&
+             isValidOptionalNullableString(data, 'displayName', 100) &&
+             isValidOptionalNullableString(data, 'email', 254) &&
+             isValidOptionalNullableString(data, 'photoURL', 2000) &&
+             (!('fcmTokens' in data) || isValidFcmTokens(data.fcmTokens)) &&
+             (!('preferences' in data) || (data.preferences is map && data.preferences.keys().size() <= 20)) &&
+             isValidOptionalTimestamp(data, 'createdAt') &&
+             isValidOptionalTimestamp(data, 'updatedAt') &&
+             isValidOptionalTimestamp(data, 'lastUpdated');
+    }
+
+    function isValidCrop(data) {
+      return hasRequiredFields(['name', 'status']) &&
+             hasOnlyAllowedFields([
+               'name', 'status', 'plantedDate', 'harvestDate',
+               'notes', 'calendar', 'region'
+             ]) &&
+             isValidNonEmptyString(data, 'name', 120) &&
+             data.status in ['Planned', 'Growing', 'Harvested'] &&
+             isValidOptionalTimestamp(data, 'plantedDate') &&
+             isValidOptionalTimestamp(data, 'harvestDate') &&
+             isValidOptionalNullableString(data, 'notes', 2000) &&
+             isValidOptionalNullableString(data, 'region', 120) &&
+             (!('calendar' in data) || (data.calendar is list && data.calendar.size() <= 100));
+    }
+
+    function isValidExpense(data) {
+      return hasRequiredFields(['name', 'category', 'amount', 'date']) &&
+             hasOnlyAllowedFields(['name', 'category', 'amount', 'date', 'notes']) &&
+             isValidNonEmptyString(data, 'name', 150) &&
+             data.category in ['Seeds', 'Fertilizer', 'Labor', 'Equipment', 'Other'] &&
+             data.amount is number && data.amount >= 0 && data.amount <= 100000000 &&
+             data.date is timestamp &&
+             isValidOptionalNullableString(data, 'notes', 2000);
+    }
+
+    function isValidHarvest(data) {
+      return hasRequiredFields(['cropId', 'cropName', 'quantity', 'unit', 'harvestDate']) &&
+             hasOnlyAllowedFields(['cropId', 'cropName', 'quantity', 'unit', 'harvestDate', 'notes']) &&
+             isValidNonEmptyString(data, 'cropId', 128) &&
+             isValidNonEmptyString(data, 'cropName', 120) &&
+             data.quantity is number && data.quantity > 0 && data.quantity <= 10000000 &&
+             data.unit in ['kg', 'quintal', 'tonne'] &&
+             data.harvestDate is timestamp &&
+             isValidOptionalNullableString(data, 'notes', 2000);
+    }
+
+    function isValidField(data) {
+      return hasRequiredFields(['fieldName', 'surveyNumber', 'village', 'area', 'perimeter', 'coordinates', 'centroid']) &&
+             hasOnlyAllowedFields([
+               'fieldName', 'surveyNumber', 'village', 'area', 'perimeter',
+               'coordinates', 'centroid', 'cropId', 'cropName'
+             ]) &&
+             isValidNonEmptyString(data, 'fieldName', 120) &&
+             isValidNonEmptyString(data, 'surveyNumber', 80) &&
+             isValidNonEmptyString(data, 'village', 120) &&
+             data.area is number && data.area >= 0 && data.area <= 1000000 &&
+             data.perimeter is number && data.perimeter >= 0 && data.perimeter <= 10000000 &&
+             isValidCoordinateList(data.coordinates) &&
+             (data.centroid is latlng || isValidCoordPoint(data.centroid)) &&
+             isValidOptionalNullableString(data, 'cropId', 128) &&
+             isValidOptionalNullableString(data, 'cropName', 120);
+    }
+
+    function isValidDiagnosis(data) {
+      return hasRequiredFields(['plantName', 'diseaseName', 'severity', 'confidenceScore', 'imageUrl', 'timestamp']) &&
+             hasOnlyAllowedFields([
+               'plantName', 'diseaseName', 'severity', 'confidenceScore',
+               'imageUrl', 'timestamp', 'geolocation'
+             ]) &&
+             isValidNonEmptyString(data, 'plantName', 200) &&
+             isValidNonEmptyString(data, 'diseaseName', 200) &&
+             data.severity in ['Low', 'Medium', 'High', 'Unknown'] &&
+             data.confidenceScore is number && data.confidenceScore >= 0 && data.confidenceScore <= 1 &&
+             isValidUrlOrEmpty(data.imageUrl, 2000) &&
+             data.timestamp is timestamp &&
+             (!('geolocation' in data) || data.geolocation == null || data.geolocation is map || data.geolocation is latlng);
+    }
+
+    function isValidMarketPrice(data) {
+      return hasRequiredFields(['cropName', 'market', 'price', 'unit', 'trend']) &&
+             hasOnlyAllowedFields(['cropName', 'market', 'price', 'unit', 'trend', 'updatedAt']) &&
+             isValidNonEmptyString(data, 'cropName', 150) &&
+             isValidNonEmptyString(data, 'market', 200) &&
+             isValidNonEmptyString(data, 'unit', 50) &&
+             data.price is number && data.price >= 0 &&
+             data.trend is number &&
+             isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidSatelliteAnalysis(data) {
+      return hasRequiredFields(['fieldId', 'fieldName', 'overallHealth', 'healthScore', 'advice', 'timestamp']) &&
+             hasOnlyAllowedFields(['fieldId', 'fieldName', 'overallHealth', 'healthScore', 'advice', 'timestamp']) &&
+             isValidNonEmptyString(data, 'fieldId', 128) &&
+             isValidNonEmptyString(data, 'fieldName', 120) &&
+             data.overallHealth in ['Healthy', 'Moderate', 'Stressed'] &&
+             data.healthScore is number && data.healthScore >= 0 && data.healthScore <= 100 &&
+             data.advice is string && data.advice.size() <= 5000 &&
+             data.timestamp is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return hasRequiredFields(['role', 'content', 'timestamp']) &&
+             hasOnlyAllowedFields(['role', 'content', 'suggestedFollowups', 'confidence', 'timestamp']) &&
+             data.role in ['user', 'assistant'] &&
+             data.content is string && data.content.size() <= 10000 &&
+             (!('suggestedFollowups' in data) || (data.suggestedFollowups is list && data.suggestedFollowups.size() <= 5)) &&
+             (!('confidence' in data) || (data.confidence is number && data.confidence >= 0 && data.confidence <= 1)) &&
+             data.timestamp is timestamp;
+    }
+
+    function isValidUpload(data) {
+      return hasRequiredFields(['name', 'type', 'size', 'url', 'uploadedAt']) &&
+             hasOnlyAllowedFields(['name', 'type', 'size', 'url', 'uploadedAt']) &&
+             isValidNonEmptyString(data, 'name', 255) &&
+             data.type is string && data.type.size() <= 120 &&
+             data.size is number && data.size >= 0 && data.size <= 50000000 &&
+             isValidUrlOrEmpty(data.url, 2000) &&
+             data.uploadedAt is timestamp;
+    }
+
+    function isValidAiResult(data) {
+      return data.keys().size() <= 20 &&
+             (!('timestamp' in data) || data.timestamp is timestamp);
+    }
+
+    // ── User-Scoped Rules ───────────────────────────────────────────────────
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isValidUserDoc(request.resource.data);
+      allow delete: if isOwner(userId);
+
+      match /crops/{cropId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidCrop(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /expenses/{expenseId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidExpense(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /harvests/{harvestId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidHarvest(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /fields/{fieldId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidField(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /diagnoses/{diagnosisId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidDiagnosis(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /marketPrices/{priceId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidMarketPrice(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /aiResults/{docId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidAiResult(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /satelliteAnalyses/{analysisId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidSatelliteAnalysis(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /chatHistory/{messageId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidChatMessage(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /uploads/{uploadId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidUpload(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
     }
   }
 }

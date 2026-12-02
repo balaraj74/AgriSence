@@ -74,7 +74,11 @@ export default function CropsScreen() {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const fetchCropsData = useCallback(async () => {
-    if (!user) return;
+    if (!user) {
+      setIsLoading(false);
+      setIsRefreshing(false);
+      return;
+    }
     try {
       const data = await getCrops(user.uid);
       setCrops(data);
@@ -196,7 +200,10 @@ export default function CropsScreen() {
         onClose={() => setIsModalOpen(false)}
         crop={selectedCrop}
         userId={user?.uid}
-        onSaved={fetchCropsData}
+        onSaved={() => {
+          fetchCropsData();
+          queryClient.invalidateQueries({ queryKey: ['farmer-context'] });
+        }}
       />
     </SafeAreaView>
   );
@@ -306,19 +313,31 @@ function CropCard({ crop, onToggleTask, onEdit, onDelete, colors, spacing }: Cro
           </View>
         </View>
 
-        {/* Dynamic metrics replicating web layout */}
+        {/* Crop progress & calendar metrics */}
         <View style={[styles.metricsRow, { backgroundColor: colors.background }]}>
           <View style={styles.metric}>
-            <Text style={[styles.metricVal, { color: colors.foreground }]}>6.8</Text>
-            <Text style={[styles.metricLabel, { color: colors.mutedForeground }]}>Soil pH</Text>
+            <Text style={[styles.metricVal, { color: colors.foreground }]}>
+              {crop.calendar && crop.calendar.length > 0
+                ? `${crop.calendar.filter((t) => t.isCompleted).length}/${crop.calendar.length}`
+                : '0'}
+            </Text>
+            <Text style={[styles.metricLabel, { color: colors.mutedForeground }]}>Tasks Done</Text>
           </View>
           <View style={styles.metric}>
-            <Text style={[styles.metricVal, { color: colors.foreground }]}>Good</Text>
-            <Text style={[styles.metricLabel, { color: colors.mutedForeground }]}>Quality</Text>
+            <Text style={[styles.metricVal, { color: colors.foreground }]} numberOfLines={1}>
+              {crop.region || 'Unset'}
+            </Text>
+            <Text style={[styles.metricLabel, { color: colors.mutedForeground }]}>Region</Text>
           </View>
           <View style={styles.metric}>
-            <Text style={[styles.metricVal, { color: colors.foreground }]}>Balanced</Text>
-            <Text style={[styles.metricLabel, { color: colors.mutedForeground }]}>Fertilizer</Text>
+            <Text style={[styles.metricVal, { color: colors.foreground }]}>
+              {crop.plantedDate
+                ? `${Math.max(0, Math.floor((Date.now() - new Date(crop.plantedDate).getTime()) / 86400000))}d`
+                : crop.status}
+            </Text>
+            <Text style={[styles.metricLabel, { color: colors.mutedForeground }]}>
+              {crop.plantedDate ? 'Crop Age' : 'Stage'}
+            </Text>
           </View>
         </View>
 
@@ -474,28 +493,40 @@ function CropModal({ isOpen, onClose, crop, userId, onSaved }: CropModalProps) {
       return;
     }
 
-    const plantedDate = plantedStr ? new Date(plantedStr) : null;
-    const harvestDate = harvestStr ? new Date(harvestStr) : null;
-
-    if (plantedDate && isNaN(plantedDate.getTime())) {
+    const trimmedPlanted = plantedStr.trim();
+    const trimmedHarvest = harvestStr.trim();
+    if (trimmedPlanted && !/^\d{4}-\d{2}-\d{2}$/.test(trimmedPlanted)) {
       Alert.alert('Validation Error', 'Planted Date must be in YYYY-MM-DD format.');
       return;
     }
-    if (harvestDate && isNaN(harvestDate.getTime())) {
+    if (trimmedHarvest && !/^\d{4}-\d{2}-\d{2}$/.test(trimmedHarvest)) {
       Alert.alert('Validation Error', 'Harvest Date must be in YYYY-MM-DD format.');
+      return;
+    }
+
+    const plantedDate = trimmedPlanted ? new Date(`${trimmedPlanted}T12:00:00`) : null;
+    const harvestDate = trimmedHarvest ? new Date(`${trimmedHarvest}T12:00:00`) : null;
+
+    if (plantedDate && isNaN(plantedDate.getTime())) {
+      Alert.alert('Validation Error', 'Invalid Planted Date.');
+      return;
+    }
+    if (harvestDate && isNaN(harvestDate.getTime())) {
+      Alert.alert('Validation Error', 'Invalid Harvest Date.');
       return;
     }
 
     setIsSaving(true);
     try {
       let calendar: CropTask[] = crop?.calendar ?? [];
+      let calendarWarning = false;
 
-      // Generate AI Calendar for new crops if region & name are specified
-      if (!crop && region && name) {
+      // Generate AI Calendar if calendar is empty and region & name are specified
+      if (calendar.length === 0 && region.trim() && name.trim()) {
         try {
           const aiResponse = await generateCropCalendar({
-            cropName: name,
-            region,
+            cropName: name.trim(),
+            region: region.trim(),
           });
           const referenceDate = plantedDate ?? new Date();
           const calendarYear = getYear(referenceDate);
@@ -511,16 +542,17 @@ function CropModal({ isOpen, onClose, crop, userId, onSaved }: CropModalProps) {
           });
         } catch (err) {
           console.warn('AI Calendar generation failed:', err);
+          calendarWarning = true;
         }
       }
 
       const cropData: Omit<Crop, 'id'> = {
-        name,
+        name: name.trim(),
         status,
-        region: region || null,
+        region: region.trim() || null,
         plantedDate,
         harvestDate,
-        notes: notes || null,
+        notes: notes.trim() || null,
         calendar,
       };
 
@@ -532,6 +564,12 @@ function CropModal({ isOpen, onClose, crop, userId, onSaved }: CropModalProps) {
 
       onSaved();
       onClose();
+      if (calendarWarning) {
+        Alert.alert(
+          'Crop Saved',
+          'Crop saved, but AI calendar could not be generated right now. You can retry later when online.'
+        );
+      }
     } catch (err) {
       console.error(err);
       Alert.alert('Error', 'Failed to save crop record.');

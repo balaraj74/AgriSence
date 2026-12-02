@@ -8,6 +8,7 @@ import {
   Linking,
   Modal,
   FlatList,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../src/theme';
@@ -125,14 +126,10 @@ export default function LandRecordsScreen() {
   const handleOpenPortal = async () => {
     if (!selectedState?.url) return;
     try {
-      const supported = await Linking.canOpenURL(selectedState.url);
-      if (supported) {
-        await Linking.openURL(selectedState.url);
-      } else {
-        alert('Cannot open the official portal link.');
-      }
+      await Linking.openURL(selectedState.url);
     } catch (e) {
       console.error('Failed to open land records portal:', e);
+      Alert.alert('Cannot Open Portal', 'Unable to launch browser for this government portal.');
     }
   };
 

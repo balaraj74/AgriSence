@@ -4,11 +4,12 @@
  * Local dev:  http://10.0.2.2:3000 (Android emulator → host machine)
  */
 
-const BASE_URL = __DEV__
-  ? 'http://10.0.2.2:3000'
-  : 'https://agrisence--agrisence-1dc30.us-central1.hosted.app';
+const BASE_URL =
+  process.env.EXPO_PUBLIC_API_URL ||
+  'https://agrisence--agrisence-1dc30.us-central1.hosted.app';
 
 const GENKIT_ENDPOINT = `${BASE_URL}/api/genkit`;
+const AI_TIMEOUT_MS = 90000;
 
 interface GenkitRequest {
   flow: string;
@@ -19,25 +20,42 @@ async function callGenkitFlow<TOutput>(
   flow: string,
   input: unknown
 ): Promise<TOutput> {
-  const response = await fetch(GENKIT_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ flow, data: input } as GenkitRequest),
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`AI request failed (${response.status}): ${errorText}`);
+  try {
+    const response = await fetch(GENKIT_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ flow, data: input } as GenkitRequest),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`AI request failed (${response.status}): ${errorText}`);
+    }
+
+    const json = (await response.json()) as {
+      success: boolean;
+      result: TOutput;
+      error?: string;
+    };
+    if (!json.success) {
+      throw new Error(json.error || 'AI request failed');
+    }
+
+    return json.result;
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw new Error('AI request timed out. Please check your internet connection and try again.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-
-  const json = await response.json() as { success: boolean; result: TOutput; error?: string };
-  if (!json.success) {
-    throw new Error(json.error || 'AI request failed');
-  }
-
-  return json.result;
 }
 
 // ----- Farming Chatbot -----

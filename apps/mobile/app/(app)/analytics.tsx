@@ -88,7 +88,7 @@ function CropPerformanceChart({ harvests }: { harvests: Harvest[] }) {
       label: name.length > 8 ? `${name.substring(0, 6)}..` : name,
       frontColor: BAR_COLORS[idx % BAR_COLORS.length],
       topLabelComponent: () => (
-        <Text style={{ color: colors.foreground, fontSize: 9, marginBottom: 2 }}>{val >= 1000 ? `${(val / 1000).toFixed(1)}t` : `${val}k`}</Text>
+        <Text style={{ color: colors.foreground, fontSize: 9, marginBottom: 2 }}>{val >= 1000 ? `${(val / 1000).toFixed(1)}t` : `${val}kg`}</Text>
       ),
     }));
   }, [harvests, colors]);

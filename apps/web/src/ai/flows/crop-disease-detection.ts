@@ -2,10 +2,111 @@
 'use server';
 import {z} from 'zod';
 import { getWeatherInfo } from './weather-search';
-import { addDiagnosisRecord, getDiagnosisHistory } from '@/lib/actions/diagnoses';
-import { storage } from '@/lib/firebase/config';
-import { ref, uploadString, getDownloadURL } from 'firebase/storage';
-import { callGemini, getPrimaryModel } from "@/ai/model-config";
+import { getDiagnosisHistory } from '@/lib/actions/diagnoses';
+import { callGemini, getVisionModel } from "@/ai/model-config";
+
+const MAX_DIAGNOSIS_IMAGES = 5;
+const MAX_SINGLE_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_TOTAL_IMAGE_BYTES = 12 * 1024 * 1024;
+const IMAGE_FETCH_TIMEOUT_MS = 15000;
+const TRUSTED_STORAGE_BUCKET = 'agrisence-1dc30.firebasestorage.app';
+
+function assertTrustedImageUrl(rawUri: string): URL {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUri);
+  } catch {
+    throw new Error('Invalid image URL.');
+  }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port) {
+    throw new Error('Untrusted image URL destination.');
+  }
+  const isFirebaseStorageHost =
+    parsed.hostname === 'firebasestorage.googleapis.com' &&
+    parsed.pathname.startsWith(`/v0/b/${TRUSTED_STORAGE_BUCKET}/o/`);
+  const isGcsStorageHost =
+    parsed.hostname === 'storage.googleapis.com' &&
+    parsed.pathname.startsWith(`/${TRUSTED_STORAGE_BUCKET}/`);
+  if (!isFirebaseStorageHost && !isGcsStorageHost) {
+    throw new Error('Untrusted image URL destination.');
+  }
+  return parsed;
+}
+
+function estimateBase64ByteLength(b64: string): number {
+  const clean = b64.replace(/\s+/g, '');
+  const padding = clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor((clean.length * 3) / 4) - padding);
+}
+
+async function fetchImageWithLimits(
+  uri: string,
+  totalTracker: { bytes: number }
+): Promise<{ inlineData: { mimeType: string; data: string } }> {
+  const url = assertTrustedImageUrl(uri);
+  const imgResp = await fetch(url.toString(), {
+    redirect: 'error',
+    signal: AbortSignal.timeout(IMAGE_FETCH_TIMEOUT_MS),
+  });
+  if (!imgResp.ok) {
+    throw new Error(`Failed to fetch image URL (${imgResp.status})`);
+  }
+
+  const contentLengthHeader = imgResp.headers.get('content-length');
+  if (contentLengthHeader) {
+    const declaredLength = Number(contentLengthHeader);
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_SINGLE_IMAGE_BYTES) {
+      await imgResp.body?.cancel();
+      throw new Error('Image exceeds per-image size limit.');
+    }
+    if (
+      Number.isFinite(declaredLength) &&
+      totalTracker.bytes + declaredLength > MAX_TOTAL_IMAGE_BYTES
+    ) {
+      await imgResp.body?.cancel();
+      throw new Error('Total image payload exceeds aggregate size limit.');
+    }
+  }
+
+  if (!imgResp.body) {
+    throw new Error('Image response had no readable body.');
+  }
+
+  const reader = imgResp.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let singleBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+
+      if (singleBytes + value.byteLength > MAX_SINGLE_IMAGE_BYTES) {
+        await reader.cancel();
+        throw new Error('Image exceeds per-image size limit.');
+      }
+      if (totalTracker.bytes + value.byteLength > MAX_TOTAL_IMAGE_BYTES) {
+        await reader.cancel();
+        throw new Error('Total image payload exceeds aggregate size limit.');
+      }
+
+      singleBytes += value.byteLength;
+      totalTracker.bytes += value.byteLength;
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const mimeType = imgResp.headers.get('content-type') || 'image/jpeg';
+  return {
+    inlineData: {
+      mimeType,
+      data: Buffer.concat(chunks, singleBytes).toString('base64'),
+    },
+  };
+}
 
 const DiagnoseCropDiseaseInputSchema = z.object({
   imageUris: z.array(z.string()).describe("A list of photos of a plant leaf, as data URIs. Up to 5 images. Format: 'data:<mimetype>;base64,<encoded_data>'."),
@@ -44,17 +145,15 @@ const DiagnoseCropDiseaseOutputSchema = z.object({
 });
 export type DiagnoseCropDiseaseOutput = z.infer<typeof DiagnoseCropDiseaseOutputSchema>;
 
-async function uploadImageToStorage(dataUri: string, userId: string): Promise<string> {
-    const storageRef = ref(storage, `diagnoses/${userId}/${Date.now()}.jpg`);
-    // 'data_url' is the format Firebase Storage expects for data URIs
-    const snapshot = await uploadString(storageRef, dataUri, 'data_url');
-    const downloadURL = await getDownloadURL(snapshot.ref);
-    return downloadURL;
-}
-
 
 export async function diagnoseCropDisease(input: DiagnoseCropDiseaseInput): Promise<DiagnoseCropDiseaseOutput> {
         try {
+              if (!Array.isArray(input.imageUris) || input.imageUris.length === 0) {
+                throw new Error('At least one crop image is required.');
+              }
+              if (input.imageUris.length > MAX_DIAGNOSIS_IMAGES) {
+                throw new Error(`At most ${MAX_DIAGNOSIS_IMAGES} images can be analyzed per scan.`);
+              }
               // 1. Fetch weather data
               let weatherData = null;
               try {
@@ -110,40 +209,50 @@ CONTEXT:
 ${historyData}
 `;
               
-              const promptPayload = [
-                ...input.imageUris.map(uri => {
-                  const match = uri.match(/^data:(.+);base64,(.+)$/);
+              const totalImageBytes = { bytes: 0 };
+              const imageParts = await Promise.all(
+                input.imageUris.map(async (uri) => {
+                  const match = uri.match(/^data:([^;]+);base64,(.+)$/);
                   if (match) {
-                    return { inlineData: { mimeType: match[1], data: match[2] } };
+                    const b64 = match[2]!;
+                    const approxBytes = estimateBase64ByteLength(b64);
+                    if (approxBytes > MAX_SINGLE_IMAGE_BYTES) {
+                      throw new Error('Image exceeds per-image size limit.');
+                    }
+                    if (totalImageBytes.bytes + approxBytes > MAX_TOTAL_IMAGE_BYTES) {
+                      throw new Error('Total image payload exceeds aggregate size limit.');
+                    }
+                    totalImageBytes.bytes += approxBytes;
+                    return { inlineData: { mimeType: match[1]!, data: b64 } };
                   }
-                  return { inlineData: { mimeType: 'image/jpeg', data: uri.split(',')[1] || uri } };
-                }),
+                  if (uri.startsWith('http://') || uri.startsWith('https://')) {
+                    return fetchImageWithLimits(uri, totalImageBytes);
+                  }
+                  const rawB64 = uri.split(',')[1] || uri;
+                  const approxBytes = estimateBase64ByteLength(rawB64);
+                  if (approxBytes > MAX_SINGLE_IMAGE_BYTES) {
+                    throw new Error('Image exceeds per-image size limit.');
+                  }
+                  if (totalImageBytes.bytes + approxBytes > MAX_TOTAL_IMAGE_BYTES) {
+                    throw new Error('Total image payload exceeds aggregate size limit.');
+                  }
+                  totalImageBytes.bytes += approxBytes;
+                  return { inlineData: { mimeType: 'image/jpeg', data: rawB64 } };
+                })
+              );
+
+              const promptPayload = [
+                ...imageParts,
                 promptText,
               ];
               
               const output = await callGemini(promptPayload, {
-                preferredModel: getPrimaryModel(),
+                preferredModel: getVisionModel(),
                 responseSchema: DiagnoseCropDiseaseOutputSchema,
               });
 
               if (!output) {
                 throw new Error("No output was generated by the AI model.");
-              }
-
-              if (output.plantIdentification.isPlant && input.imageUris.length > 0) {
-                  try {
-                      const imageUrl = await uploadImageToStorage(input.imageUris[0], input.userId);
-                      await addDiagnosisRecord(input.userId, {
-                          plantName: output.plantIdentification.plantName,
-                          diseaseName: output.diseaseDiagnosis.diseaseName,
-                          severity: output.diseaseDiagnosis.severity,
-                          confidenceScore: output.diseaseDiagnosis.confidenceScore,
-                          imageUrl: imageUrl,
-                          geolocation: input.geolocation,
-                      });
-                  } catch (historyError) {
-                      console.error("Failed to save diagnosis history:", historyError);
-                  }
               }
 
               return output;

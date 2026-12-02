@@ -12,10 +12,12 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter, useFocusEffect } from 'expo-router';
 import MapView, { Polygon, Overlay } from 'react-native-maps';
 import { LineChart } from 'react-native-gifted-charts';
 import { useTheme } from '../../src/theme';
 import { Header } from '../../src/components/ui/Header';
+import { Button } from '../../src/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../src/components/ui/Card';
 import { Badge } from '../../src/components/ui/Badge';
 import { Skeleton } from '../../src/components/ui/Skeleton';
@@ -155,6 +157,7 @@ interface FirestoreField {
 }
 
 export default function SatelliteHealthScreen() {
+  const router = useRouter();
   const { user } = useAuth();
   const { colors, typography, spacing, borderRadius } = useTheme();
 
@@ -168,9 +171,14 @@ export default function SatelliteHealthScreen() {
 
   const selectedField = fields.find((f) => f.id === selectedFieldId) || null;
 
-  const fetchFields = useCallback(async () => {
-    if (!user) return;
-    setIsLoadingFields(true);
+  const fetchFields = useCallback(async (showSpinner = true) => {
+    if (!user) {
+      setIsLoadingFields(false);
+      return;
+    }
+    if (showSpinner) {
+      setIsLoadingFields(true);
+    }
     setErrorMessage(null);
     try {
       const fetched = await getFields(user.uid);
@@ -205,7 +213,11 @@ export default function SatelliteHealthScreen() {
       });
       setFields(normalized as FirestoreField[]);
       if (normalized.length > 0) {
-        setSelectedFieldId(normalized[0]!.id);
+        setSelectedFieldId((prev) =>
+          prev && normalized.some((f) => f.id === prev) ? prev : normalized[0]!.id
+        );
+      } else {
+        setSelectedFieldId(null);
       }
     } catch (err: any) {
       console.error('Error fetching fields:', err);
@@ -215,9 +227,11 @@ export default function SatelliteHealthScreen() {
     }
   }, [user]);
 
-  useEffect(() => {
-    fetchFields();
-  }, [fetchFields]);
+  useFocusEffect(
+    useCallback(() => {
+      fetchFields(fields.length === 0);
+    }, [fetchFields, fields.length])
+  );
 
   const handleAnalysis = useCallback(async () => {
     if (!selectedField) return;
@@ -360,9 +374,10 @@ export default function SatelliteHealthScreen() {
             <Text style={[styles.classifyLabel, { color: colors.foreground, fontFamily: typography.fontFamily.sansBold }]}>
               {cc.cropLabel}
             </Text>
-            <Badge variant={cc.confidence >= 0.75 ? 'success' : 'warning'}>
-              {(cc.confidence * 100).toFixed(0)}% confidence
-            </Badge>
+            <Badge
+              variant={cc.confidence >= 0.75 ? 'success' : 'warning'}
+              label={`${Math.round(Math.max(0, Math.min(1, cc.confidence)) * 100)}% confidence`}
+            />
           </View>
           <Text style={[styles.sectionCaption, { color: colors.mutedForeground, fontFamily: typography.fontFamily.sansSemiBold }]}>
             TOP CONTRIBUTING FEATURES (SHAP)
@@ -511,7 +526,7 @@ export default function SatelliteHealthScreen() {
             </Text>
           </View>
           <View style={[styles.stressScoreTrack, { backgroundColor: `${colors.mutedForeground}15` }]}>
-            <View style={{ height: 8, borderRadius: 4, width: `${sm.stressScore * 100}%`, backgroundColor: vColor }} />
+            <View style={{ height: 8, borderRadius: 4, width: `${Math.max(0, Math.min(1, sm.stressScore)) * 100}%`, backgroundColor: vColor }} />
           </View>
 
           <View style={[styles.whyBox, { backgroundColor: `${vColor}0d`, borderColor: `${vColor}30` }]}>
@@ -624,7 +639,7 @@ export default function SatelliteHealthScreen() {
             </Text>
             <View style={{ flex: 1, marginLeft: 12 }}>
               <View style={[styles.priorityTrack, { backgroundColor: `${colors.mutedForeground}15` }]}>
-                <View style={{ height: 8, borderRadius: 4, width: `${ia.priorityScore * 100}%`, backgroundColor: pColor }} />
+                <View style={{ height: 8, borderRadius: 4, width: `${Math.max(0, Math.min(1, ia.priorityScore)) * 100}%`, backgroundColor: pColor }} />
               </View>
               <Text style={[styles.priorityCaption, { color: colors.mutedForeground, fontFamily: typography.fontFamily.sans }]}>
                 Stage criticality weight: {ia.stageCriticalityWeight.toFixed(1)}
@@ -665,6 +680,11 @@ export default function SatelliteHealthScreen() {
             <Text style={[styles.emptyDesc, { color: colors.mutedForeground, fontFamily: typography.fontFamily.sans }]}>
               You need to map your fields first. Please draw field boundaries on the map to run NDVI scans.
             </Text>
+            <Button
+              label="Map Your First Field"
+              onPress={() => router.push('/(app)/field-mapping')}
+              style={{ marginTop: spacing[4] }}
+            />
           </CardContent>
         </Card>
       );
@@ -845,7 +865,11 @@ export default function SatelliteHealthScreen() {
                   />
                   {analysisResult.healthMapBase64 && bounds && (
                     <Overlay
-                      image={{ uri: analysisResult.healthMapBase64 }}
+                      image={{
+                        uri: analysisResult.healthMapBase64.startsWith('data:')
+                          ? analysisResult.healthMapBase64
+                          : `data:image/png;base64,${analysisResult.healthMapBase64}`,
+                      }}
                       bounds={bounds}
                       opacity={0.75}
                     />

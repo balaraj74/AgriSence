@@ -37,6 +37,20 @@ jobs:
       - name: Build Web App
         run: pnpm turbo build --filter @agrisence/web
 
+      - name: Deploy Firestore and Storage Rules
+        env:
+          FIREBASE_SA_JSON: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_AGRISENCE }}'
+          FIREBASE_PROJECT_ID: '${{ secrets.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}'
+        run: |
+          SA_FILE="$RUNNER_TEMP/firebase-sa.json"
+          printf '%s' "$FIREBASE_SA_JSON" > "$SA_FILE"
+          trap 'rm -f "$SA_FILE"' EXIT
+          GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE" npx --yes firebase-tools@latest deploy \
+            --only firestore:rules,storage \
+            --project "$FIREBASE_PROJECT_ID" \
+            --config apps/web/firebase.json \
+            --non-interactive
+
       - name: Deploy to Firebase App Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:

@@ -34,6 +34,7 @@ import {
   Square,
   RefreshCw,
   Eye,
+  Send,
 } from 'lucide-react-native';
 
 const { width, height } = Dimensions.get('window');
@@ -144,6 +145,10 @@ export default function LiveAdvisorScreen() {
         skipProcessing: true,
       });
 
+      if (!picture?.base64) {
+        throw new Error('Could not capture a camera frame.');
+      }
+
       const mimeType = 'image/jpeg';
       const dataUri = `data:${mimeType};base64,${picture.base64}`;
 
@@ -248,7 +253,8 @@ export default function LiveAdvisorScreen() {
                     </Text>
                   </View>
 
-                  {lastResponse.proactiveAlert !== 'None' && (
+                  {lastResponse.proactiveAlert &&
+                    lastResponse.proactiveAlert.trim().toLowerCase() !== 'none' && (
                     <View style={[styles.alertBox, { backgroundColor: `${colors.error}10`, borderColor: `${colors.error}30` }]}>
                       <AlertTriangle size={14} color={colors.error} />
                       <Text style={[styles.alertText, { color: colors.error, fontFamily: typography.fontFamily.sans }]}>
@@ -283,13 +289,19 @@ export default function LiveAdvisorScreen() {
             {/* Bottom Controls */}
             <View style={[styles.bottomControls, { backgroundColor: `${colors.card}E0`, borderTopColor: colors.border }]}>
               <View style={styles.controlsRow}>
-                <View style={styles.inputContainer}>
+                <View
+                  style={[
+                    styles.inputContainer,
+                    {
+                      borderColor: colors.border,
+                      backgroundColor: colors.background,
+                    },
+                  ]}
+                >
                   <TextInput
                     style={[
                       styles.input,
                       {
-                        borderColor: colors.border,
-                        backgroundColor: colors.background,
                         color: colors.foreground,
                         fontFamily: typography.fontFamily.sans,
                       },
@@ -316,6 +328,20 @@ export default function LiveAdvisorScreen() {
                       <Mic size={18} color={colors.primaryForeground} />
                     )}
                   </TouchableOpacity>
+                  {transcript.trim().length > 0 && !isLoading && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        setIsListening(false);
+                        processLiveQuery();
+                      }}
+                      style={[
+                        styles.micBtn,
+                        { backgroundColor: '#10b981', marginLeft: 4 },
+                      ]}
+                    >
+                      <Send size={16} color="#ffffff" />
+                    </TouchableOpacity>
+                  )}
                 </View>
 
                 {/* Language Select Toggle */}
@@ -476,20 +502,19 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    position: 'relative',
-  },
-  input: {
-    flex: 1,
     height: 40,
     borderWidth: 1,
     borderRadius: 20,
     paddingLeft: 14,
-    paddingRight: 44,
+    paddingRight: 4,
+  },
+  input: {
+    flex: 1,
+    height: 38,
+    paddingRight: 6,
     fontSize: 13,
   },
   micBtn: {
-    position: 'absolute',
-    right: 4,
     width: 32,
     height: 32,
     borderRadius: 16,

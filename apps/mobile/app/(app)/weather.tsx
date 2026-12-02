@@ -89,10 +89,10 @@ export default function WeatherScreen() {
   const { location, fetchLocation } = useLocationStore();
 
   useEffect(() => {
-    fetchWeather();
+    fetchWeather(false);
   }, []);
 
-  const fetchWeather = async () => {
+  const fetchWeather = async (forceRefresh = false) => {
     setIsLoading(true);
     setErrorMsg(null);
     setWeatherData(null);
@@ -100,8 +100,8 @@ export default function WeatherScreen() {
 
     try {
       let loc = location;
-      if (!loc) {
-        await fetchLocation();
+      if (!loc || forceRefresh) {
+        await fetchLocation(forceRefresh);
         loc = useLocationStore.getState().location;
       }
 
@@ -163,7 +163,7 @@ export default function WeatherScreen() {
                 <Button
                   label="Try Again"
                   size="sm"
-                  onPress={fetchWeather}
+                  onPress={() => fetchWeather(true)}
                   style={{ marginTop: spacing[3], alignSelf: 'flex-start' }}
                   icon={<RefreshCw size={14} color={colors.primaryForeground} />}
                 />
@@ -201,7 +201,7 @@ export default function WeatherScreen() {
                       {todayStr}
                     </CardDescription>
                   </View>
-                  <TouchableOpacity onPress={fetchWeather} style={[styles.refreshBtn, { backgroundColor: colors.secondary }]}>
+                  <TouchableOpacity onPress={() => fetchWeather(true)} style={[styles.refreshBtn, { backgroundColor: colors.secondary }]}>
                     <RefreshCw size={16} color={colors.primary} />
                   </TouchableOpacity>
                 </View>
@@ -409,7 +409,7 @@ const styles = StyleSheet.create({
   },
   errorCard: {
     borderWidth: 1,
-    backgroundColor: '#fef2f2',
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
   },
   errorContent: {
     flexDirection: 'row',

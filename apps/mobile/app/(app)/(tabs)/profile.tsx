@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,14 +9,25 @@ import {
   Platform,
   Image,
   Switch,
+  Modal,
+  TextInput,
+  Linking,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as LocalAuthentication from 'expo-local-authentication';
 import { useTheme } from '../../../src/theme';
 import { useAuth } from '../../../src/hooks/useAuth';
-import { signOut } from '../../../src/services/auth';
+import { useDashboardStats } from '../../../src/hooks/useFarmerContext';
 import {
-  User,
+  signOut,
+  updateUserDisplayName,
+  sendPasswordReset,
+} from '../../../src/services/auth';
+import { useAuthStore } from '../../../src/store/auth.store';
+import { queryClient } from '../../_layout';
+import {
   LogOut,
   Moon,
   Sun,
@@ -24,11 +35,22 @@ import {
   Bell,
   ChevronRight,
   BookOpen,
-  Settings,
   Phone,
   CircleHelp as HelpCircle,
   Pen as Edit3,
+  X,
+  Mail,
 } from 'lucide-react-native';
+
+const NOTIF_STORAGE_KEY = '@agrisence/notifications';
+const BIOMETRIC_STORAGE_KEY = '@agrisence/biometric_lock';
+
+function getCurrentSeason(): string {
+  const month = new Date().getMonth() + 1;
+  if (month >= 6 && month <= 10) return 'Kharif';
+  if (month >= 11 || month <= 2) return 'Rabi';
+  return 'Zaid';
+}
 
 // ─── Initials Avatar ──────────────────────────────────────────────────────────
 function InitialsAvatar({ name, size = 80 }: { name: string; size?: number }) {
@@ -71,17 +93,127 @@ const initialsStyles = StyleSheet.create({
 });
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
+type ProfileModalType =
+  | null
+  | 'editProfile'
+  | 'notifications'
+  | 'security'
+  | 'guide'
+  | 'support';
+
 export default function ProfileScreen() {
   const router = useRouter();
   const { user } = useAuth();
-  const { colors, typography, spacing, colorScheme, toggleTheme } = useTheme();
+  const setUser = useAuthStore((s) => s.setUser);
+  const { stats } = useDashboardStats(user?.uid);
+  const { colors, typography, colorScheme, toggleTheme } = useTheme();
   const [signingOut, setSigningOut] = useState(false);
+  const [activeModal, setActiveModal] = useState<ProfileModalType>(null);
+
+  // Edit profile state
+  const [editName, setEditName] = useState(user?.displayName ?? '');
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+
+  // Notification preferences
+  const [notifPrefs, setNotifPrefs] = useState({
+    weatherAlerts: true,
+    diseaseAlerts: true,
+    marketAlerts: true,
+    cropReminders: true,
+  });
+
+  // Biometric lock state
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const [biometricSupported, setBiometricSupported] = useState(false);
+
+  useEffect(() => {
+    setEditName(user?.displayName ?? '');
+  }, [user?.displayName]);
+
+  useEffect(() => {
+    AsyncStorage.getItem(NOTIF_STORAGE_KEY)
+      .then((raw) => {
+        if (raw) {
+          setNotifPrefs((prev) => ({ ...prev, ...JSON.parse(raw) }));
+        }
+      })
+      .catch(() => {});
+
+    AsyncStorage.getItem(BIOMETRIC_STORAGE_KEY)
+      .then((val) => setBiometricEnabled(val === 'true'))
+      .catch(() => {});
+
+    Promise.all([
+      LocalAuthentication.hasHardwareAsync(),
+      LocalAuthentication.isEnrolledAsync(),
+    ])
+      .then(([hasHw, isEnrolled]) => setBiometricSupported(hasHw && isEnrolled))
+      .catch(() => setBiometricSupported(false));
+  }, []);
+
+  const updateNotifPref = (key: keyof typeof notifPrefs, val: boolean) => {
+    setNotifPrefs((prev) => {
+      const next = { ...prev, [key]: val };
+      AsyncStorage.setItem(NOTIF_STORAGE_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  };
+
+  const handleToggleBiometric = async (enable: boolean) => {
+    if (enable) {
+      if (!biometricSupported) {
+        Alert.alert(
+          'Unavailable',
+          'No enrolled fingerprint or biometric hardware detected on this device.'
+        );
+        return;
+      }
+      const res = await LocalAuthentication.authenticateAsync({
+        promptMessage: 'Verify biometric identity to enable App Lock',
+      });
+      if (!res.success) return;
+    }
+    setBiometricEnabled(enable);
+    AsyncStorage.setItem(BIOMETRIC_STORAGE_KEY, String(enable)).catch(() => {});
+  };
+
+  const handleSaveProfile = async () => {
+    if (!editName.trim()) {
+      Alert.alert('Validation', 'Display name cannot be empty.');
+      return;
+    }
+    setIsSavingProfile(true);
+    try {
+      const updatedUser = await updateUserDisplayName(editName);
+      if (updatedUser) {
+        setUser(updatedUser);
+      }
+      setActiveModal(null);
+      Alert.alert('Saved', 'Profile name updated successfully.');
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Could not update profile.');
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
+
+  const handleResetPassword = async () => {
+    if (!user?.email) {
+      Alert.alert('Unavailable', 'No email address is linked to this account.');
+      return;
+    }
+    try {
+      await sendPasswordReset(user.email);
+      Alert.alert('Email Sent', `A password reset link was sent to ${user.email}.`);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Failed to send reset email.');
+    }
+  };
 
   const isDark = colorScheme === 'dark';
   const insets = useSafeAreaInsets();
 
   const displayName = user?.displayName ?? 'Farmer Partner';
-  const firstName = displayName.split(' ')[0] ?? displayName;
   const hasPhoto = !!user?.photoURL;
 
   const handleSignOut = () => {
@@ -96,13 +228,14 @@ export default function ProfileScreen() {
           onPress: async () => {
             try {
               setSigningOut(true);
+              queryClient.clear();
               await signOut();
-              // Navigate to auth screen
               router.replace('/(auth)');
             } catch (error) {
-              setSigningOut(false);
               console.error('Failed to sign out:', error);
               Alert.alert('Error', 'Failed to sign out. Please try again.');
+            } finally {
+              setSigningOut(false);
             }
           },
         },
@@ -113,38 +246,43 @@ export default function ProfileScreen() {
   const profileOptions = [
     {
       title: 'Notifications',
-      desc: 'Alerts, sounds & preferences',
+      desc: 'Weather, disease & mandi alerts',
       icon: Bell,
       color: '#ff7a00',
-      onPress: () => Alert.alert('Coming Soon', 'Notification settings will be available soon.'),
+      onPress: () => setActiveModal('notifications'),
     },
     {
       title: 'Privacy & Security',
-      desc: 'Biometrics & account safety',
+      desc: biometricEnabled ? 'Biometric lock active' : 'Biometrics & password reset',
       icon: Shield,
       color: '#8b5cf6',
-      onPress: () => Alert.alert('Coming Soon', 'Security settings will be available soon.'),
+      onPress: () => setActiveModal('security'),
     },
     {
       title: 'Farming Guide',
-      desc: 'Cultivation recommendations',
+      desc: 'Seasonal cultivation handbook',
       icon: BookOpen,
       color: '#10b981',
-      onPress: () => Alert.alert('Coming Soon', 'Farming guide will be available soon.'),
+      onPress: () => setActiveModal('guide'),
     },
     {
       title: 'Support & Help',
-      desc: 'FAQs and contact us',
+      desc: 'FAQs and direct support',
       icon: HelpCircle,
       color: '#2563eb',
-      onPress: () => Alert.alert('Coming Soon', 'Support centre will be available soon.'),
+      onPress: () => setActiveModal('support'),
     },
     {
       title: 'Contact AgriSence',
-      desc: '+91 90000 00000',
+      desc: 'balarajr483@gmail.com • +91 8431206594',
       icon: Phone,
       color: '#d97706',
-      onPress: () => Alert.alert('Contact Us', 'Phone: +91 90000 00000\nEmail: support@agrisence.com'),
+      onPress: () =>
+        Alert.alert('Contact AgriSence', 'Phone: +91 8431206594\nEmail: balarajr483@gmail.com', [
+          { text: 'Call', onPress: () => Linking.openURL('tel:+918431206594').catch(() => {}) },
+          { text: 'Email', onPress: () => Linking.openURL('mailto:balarajr483@gmail.com').catch(() => {}) },
+          { text: 'Close', style: 'cancel' },
+        ]),
     },
   ];
 
@@ -166,7 +304,10 @@ export default function ProfileScreen() {
         </Text>
         <TouchableOpacity
           activeOpacity={0.7}
-          onPress={() => Alert.alert('Edit Profile', 'Profile editing coming soon.')}
+          onPress={() => {
+            setEditName(user?.displayName ?? '');
+            setActiveModal('editProfile');
+          }}
           style={[styles.editBtn, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.04)' }]}
         >
           <Edit3 size={18} color={colors.mutedForeground} />
@@ -224,9 +365,9 @@ export default function ProfileScreen() {
           {/* Stats row */}
           <View style={[styles.statsRow, { borderTopColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}>
             {[
-              { label: 'Fields', value: '3' },
-              { label: 'Crops', value: '5' },
-              { label: 'Season', value: 'Kharif' },
+              { label: 'Fields', value: String(stats?.totalFields ?? 0) },
+              { label: 'Crops', value: String(stats?.activeCrops ?? 0) },
+              { label: 'Season', value: getCurrentSeason() },
             ].map((s, i, arr) => (
               <View
                 key={s.label}
@@ -358,6 +499,177 @@ export default function ProfileScreen() {
           </Text>
         </TouchableOpacity>
       </ScrollView>
+
+      {/* ── Profile Modals ─────────────────────────────────────────────── */}
+      <Modal
+        visible={activeModal !== null}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setActiveModal(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: isDark ? '#141820' : '#ffffff', borderColor: glassBorder },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.foreground, fontFamily: typography.fontFamily.sansBold }]}>
+                {activeModal === 'editProfile' && 'Edit Profile'}
+                {activeModal === 'notifications' && 'Notification Preferences'}
+                {activeModal === 'security' && 'Privacy & Security'}
+                {activeModal === 'guide' && 'Seasonal Farming Guide'}
+                {activeModal === 'support' && 'Support & Help'}
+              </Text>
+              <TouchableOpacity onPress={() => setActiveModal(null)} style={styles.modalCloseBtn}>
+                <X size={20} color={colors.mutedForeground} />
+              </TouchableOpacity>
+            </View>
+
+            {activeModal === 'editProfile' && (
+              <View style={{ gap: 14 }}>
+                <Text style={[styles.modalLabel, { color: colors.mutedForeground }]}>Display Name</Text>
+                <TextInput
+                  value={editName}
+                  onChangeText={setEditName}
+                  placeholder="Enter your name"
+                  placeholderTextColor={colors.mutedForeground}
+                  style={[
+                    styles.modalInput,
+                    { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
+                  ]}
+                />
+                <TouchableOpacity
+                  onPress={handleSaveProfile}
+                  disabled={isSavingProfile}
+                  style={[styles.modalPrimaryBtn, { backgroundColor: '#ff7a00' }]}
+                >
+                  <Text style={styles.modalPrimaryBtnText}>
+                    {isSavingProfile ? 'Saving...' : 'Save Changes'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {activeModal === 'notifications' && (
+              <View style={{ gap: 14 }}>
+                {[
+                  { key: 'weatherAlerts' as const, label: 'Weather & Rain Warnings' },
+                  { key: 'diseaseAlerts' as const, label: 'Crop Disease Outbreak Alerts' },
+                  { key: 'marketAlerts' as const, label: 'Mandi Price Alerts' },
+                  { key: 'cropReminders' as const, label: 'Crop Calendar Task Reminders' },
+                ].map((item) => (
+                  <View key={item.key} style={styles.modalSwitchRow}>
+                    <Text style={{ color: colors.foreground, flex: 1, fontFamily: typography.fontFamily.sansMedium }}>
+                      {item.label}
+                    </Text>
+                    <Switch
+                      value={notifPrefs[item.key]}
+                      onValueChange={(v) => updateNotifPref(item.key, v)}
+                      trackColor={{ false: '#d1d5db', true: '#ff7a00' }}
+                      thumbColor="#ffffff"
+                    />
+                  </View>
+                ))}
+              </View>
+            )}
+
+            {activeModal === 'security' && (
+              <View style={{ gap: 16 }}>
+                <View style={styles.modalSwitchRow}>
+                  <View style={{ flex: 1, paddingRight: 12 }}>
+                    <Text style={{ color: colors.foreground, fontFamily: typography.fontFamily.sansSemiBold }}>
+                      Biometric App Lock
+                    </Text>
+                    <Text style={{ color: colors.mutedForeground, fontSize: 12, marginTop: 2 }}>
+                      {biometricSupported
+                        ? 'Use fingerprint / face unlock before opening sensitive actions'
+                        : 'Enroll biometrics in device Settings to enable'}
+                    </Text>
+                  </View>
+                  <Switch
+                    value={biometricEnabled}
+                    onValueChange={handleToggleBiometric}
+                    trackColor={{ false: '#d1d5db', true: '#8b5cf6' }}
+                    thumbColor="#ffffff"
+                  />
+                </View>
+
+                <TouchableOpacity
+                  onPress={handleResetPassword}
+                  style={[styles.modalPrimaryBtn, { backgroundColor: '#8b5cf6' }]}
+                >
+                  <Text style={styles.modalPrimaryBtnText}>Send Password Reset Email</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {activeModal === 'guide' && (
+              <ScrollView style={{ maxHeight: 340 }} showsVerticalScrollIndicator={false}>
+                <View style={{ gap: 12 }}>
+                  <View style={[styles.guideCard, { borderColor: colors.border }]}>
+                    <Text style={[styles.guideTitle, { color: colors.foreground }]}>Kharif (Jun – Oct)</Text>
+                    <Text style={[styles.guideDesc, { color: colors.mutedForeground }]}>
+                      Monsoon cropping: Paddy, Maize, Cotton, Soybean, Tur. Monitor leaf blight & waterlogging via Satellite Health.
+                    </Text>
+                  </View>
+                  <View style={[styles.guideCard, { borderColor: colors.border }]}>
+                    <Text style={[styles.guideTitle, { color: colors.foreground }]}>Rabi (Nov – Feb)</Text>
+                    <Text style={[styles.guideDesc, { color: colors.mutedForeground }]}>
+                      Winter cropping: Wheat, Gram, Mustard, Onion. Use Soil Advisor before basal NPK application.
+                    </Text>
+                  </View>
+                  <View style={[styles.guideCard, { borderColor: colors.border }]}>
+                    <Text style={[styles.guideTitle, { color: colors.foreground }]}>Zaid (Mar – May)</Text>
+                    <Text style={[styles.guideDesc, { color: colors.mutedForeground }]}>
+                      Summer cropping: Moong, Watermelon, Vegetables. Schedule drip irrigation during high ETc.
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setActiveModal(null);
+                      router.push('/(app)/crops');
+                    }}
+                    style={[styles.modalPrimaryBtn, { backgroundColor: '#10b981' }]}
+                  >
+                    <Text style={styles.modalPrimaryBtnText}>Open Crop Calendar</Text>
+                  </TouchableOpacity>
+                </View>
+              </ScrollView>
+            )}
+
+            {activeModal === 'support' && (
+              <View style={{ gap: 12 }}>
+                <Text style={{ color: colors.foreground, fontFamily: typography.fontFamily.sansSemiBold }}>
+                  Frequently Asked Questions
+                </Text>
+                <Text style={{ color: colors.mutedForeground, fontSize: 13, lineHeight: 19 }}>
+                  • Disease scans are saved automatically under your History tab when a plant leaf is detected.{'\n'}
+                  • Map your field polygons in Field Mapping to unlock Satellite Stress & Water Balance insights.{'\n'}
+                  • AI features require an active internet connection.
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
+                  <TouchableOpacity
+                    onPress={() => Linking.openURL('tel:+918431206594').catch(() => {})}
+                    style={[styles.modalPrimaryBtn, { flex: 1, backgroundColor: '#2563eb' }]}
+                  >
+                    <Phone size={16} color="#fff" />
+                    <Text style={styles.modalPrimaryBtnText}>Call</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => Linking.openURL('mailto:balarajr483@gmail.com').catch(() => {})}
+                    style={[styles.modalPrimaryBtn, { flex: 1, backgroundColor: '#10b981' }]}
+                  >
+                    <Mail size={16} color="#fff" />
+                    <Text style={styles.modalPrimaryBtnText}>Email</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -529,5 +841,73 @@ const styles = StyleSheet.create({
   signOutText: {
     fontSize: 16,
     color: '#dc2626',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: 1,
+    padding: 20,
+    paddingBottom: 32,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  modalTitle: {
+    fontSize: 18,
+  },
+  modalCloseBtn: {
+    padding: 4,
+  },
+  modalLabel: {
+    fontSize: 13,
+  },
+  modalInput: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+  },
+  modalPrimaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: 12,
+    paddingVertical: 14,
+    marginTop: 4,
+  },
+  modalPrimaryBtnText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 15,
+  },
+  modalSwitchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+  },
+  guideCard: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    gap: 4,
+  },
+  guideTitle: {
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  guideDesc: {
+    fontSize: 13,
+    lineHeight: 18,
   },
 });

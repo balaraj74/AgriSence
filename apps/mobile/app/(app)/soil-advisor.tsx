@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -27,6 +27,8 @@ import { Card } from '../../src/components/ui/Card';
 import { Input } from '../../src/components/ui/Input';
 import { Badge } from '../../src/components/ui/Badge';
 import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system';
+import { useLocationStore } from '../../src/store/location.store';
 import {
   TestTube,
   Bot,
@@ -84,31 +86,65 @@ export default function SoilAdvisorScreen() {
 
   // Modals
   const [showLanguageModal, setShowLanguageModal] = useState(false);
+  const [isDetectingLoc, setIsDetectingLoc] = useState(false);
+  const fetchGpsLocation = useLocationStore((s) => s.fetchLocation);
+  const locationRef = useRef(location);
+  const uploadLocationRef = useRef(uploadLocation);
+  const submitGenRef = useRef(0);
+  locationRef.current = location;
+  uploadLocationRef.current = uploadLocation;
 
-  const handleGetLocation = () => {
-    // Basic placeholder or prompt
-    Alert.prompt(
-      'Enter Location',
-      'Please enter your farm location (District, State):',
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-        {
-          text: 'OK',
-          onPress: (val) => {
-            if (activeTab === 'manual') {
-              setLocation(val || '');
-            } else {
-              setUploadLocation(val || '');
-            }
-          },
-        },
-      ],
-      'plain-text',
-      activeTab === 'manual' ? location : uploadLocation
-    );
+  const handleGetLocation = async () => {
+    const targetTab = activeTab;
+    const initialLocValue = targetTab === 'manual' ? locationRef.current : uploadLocationRef.current;
+    const startSubmitGen = submitGenRef.current;
+    setIsDetectingLoc(true);
+    try {
+      await fetchGpsLocation(true);
+      const gps = useLocationStore.getState().location;
+      if (!gps) {
+        Alert.alert('Location Unavailable', 'Please enable GPS or type your district and state manually.');
+        return;
+      }
+
+      let resolvedName = `${gps.latitude.toFixed(3)}, ${gps.longitude.toFixed(3)}`;
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?lat=${gps.latitude}&lon=${gps.longitude}&format=json`,
+          { headers: { 'User-Agent': 'AgriSence/1.0 (Android)' } }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const district =
+            data?.address?.state_district ||
+            data?.address?.county ||
+            data?.address?.city ||
+            data?.address?.town ||
+            data?.address?.village;
+          const state = data?.address?.state;
+          if (district && state) resolvedName = `${district}, ${state}`;
+          else if (district || state) resolvedName = district || state;
+        }
+      } catch {
+        // Fallback to coordinate label
+      }
+
+      if (submitGenRef.current !== startSubmitGen) {
+        return;
+      }
+      const currentLocValue = targetTab === 'manual' ? locationRef.current : uploadLocationRef.current;
+      if (currentLocValue !== initialLocValue) {
+        return;
+      }
+
+      if (targetTab === 'manual') {
+        setLocation(resolvedName);
+      } else {
+        setUploadLocation(resolvedName);
+      }
+    } finally {
+      setIsDetectingLoc(false);
+    }
   };
 
   // Image selection for soil report
@@ -145,7 +181,16 @@ export default function SoilAdvisorScreen() {
       if (!result.canceled && result.assets && result.assets[0]) {
         const asset = result.assets[0];
         const mimeType = asset.mimeType || 'image/jpeg';
-        const dataUri = `data:${mimeType};base64,${asset.base64}`;
+        let base64 = asset.base64;
+        if (!base64 && asset.uri) {
+          base64 = await FileSystem.readAsStringAsync(asset.uri, {
+            encoding: FileSystem.EncodingType.Base64,
+          });
+        }
+        if (!base64) {
+          throw new Error('Could not read report image data.');
+        }
+        const dataUri = `data:${mimeType};base64,${base64}`;
         setReportImage({ uri: asset.uri, dataUri });
       }
     } catch (e) {
@@ -156,6 +201,7 @@ export default function SoilAdvisorScreen() {
 
   // Manual Form Submission
   const handleGetManualAdvice = async () => {
+    submitGenRef.current += 1;
     if (!location) {
       setErrorMsg('Please enter your farm location.');
       return;
@@ -193,6 +239,7 @@ export default function SoilAdvisorScreen() {
 
   // Analyze uploaded report image
   const handleAnalyzeReportImage = async () => {
+    submitGenRef.current += 1;
     if (!reportImage) {
       setErrorMsg('Please capture or upload a soil report image.');
       return;
@@ -354,24 +401,28 @@ export default function SoilAdvisorScreen() {
                 </View>
 
                 <View style={styles.inputSpacing}>
-                  <TouchableOpacity
-                    onPress={handleGetLocation}
-                    activeOpacity={0.7}
-                    style={styles.locationInputTrigger}
-                  >
+                  <View style={styles.locationInputTrigger}>
                     <View style={{ flex: 1 }}>
                       <Input
                         label="Farm Location (District, State)"
                         placeholder="e.g. Kolar, Karnataka"
                         value={location}
-                        editable={false}
-                        pointerEvents="none"
+                        onChangeText={setLocation}
                       />
                     </View>
-                    <View style={[styles.locationIconBtn, { backgroundColor: colors.secondary, borderRadius: borderRadius.md }]}>
-                      <MapPin size={18} color={colors.primary} />
-                    </View>
-                  </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={handleGetLocation}
+                      disabled={isDetectingLoc}
+                      activeOpacity={0.7}
+                      style={[styles.locationIconBtn, { backgroundColor: colors.secondary, borderRadius: borderRadius.md }]}
+                    >
+                      {isDetectingLoc ? (
+                        <ActivityIndicator size="small" color={colors.primary} />
+                      ) : (
+                        <MapPin size={18} color={colors.primary} />
+                      )}
+                    </TouchableOpacity>
+                  </View>
                 </View>
 
                 <View style={styles.inputSpacing}>
@@ -456,24 +507,28 @@ export default function SoilAdvisorScreen() {
                   </View>
 
                   <View style={styles.inputSpacing}>
-                    <TouchableOpacity
-                      onPress={handleGetLocation}
-                      activeOpacity={0.7}
-                      style={styles.locationInputTrigger}
-                    >
+                    <View style={styles.locationInputTrigger}>
                       <View style={{ flex: 1 }}>
                         <Input
                           label="Farm Location (District, State)"
                           placeholder="e.g. Belgaum, Karnataka"
                           value={uploadLocation}
-                          editable={false}
-                          pointerEvents="none"
+                          onChangeText={setUploadLocation}
                         />
                       </View>
-                      <View style={[styles.locationIconBtn, { backgroundColor: colors.secondary, borderRadius: borderRadius.md }]}>
-                        <MapPin size={18} color={colors.primary} />
-                      </View>
-                    </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={handleGetLocation}
+                        disabled={isDetectingLoc}
+                        activeOpacity={0.7}
+                        style={[styles.locationIconBtn, { backgroundColor: colors.secondary, borderRadius: borderRadius.md }]}
+                      >
+                        {isDetectingLoc ? (
+                          <ActivityIndicator size="small" color={colors.primary} />
+                        ) : (
+                          <MapPin size={18} color={colors.primary} />
+                        )}
+                      </TouchableOpacity>
+                    </View>
                   </View>
 
                   {/* Language Picker */}
@@ -578,7 +633,7 @@ export default function SoilAdvisorScreen() {
                   </Text>
                 </View>
                 <Text style={[styles.parsedBody, { color: colors.foreground, fontFamily: typography.fontFamily.sans, fontSize: 13 }]}>
-                  Extracted values: pH: {parsedReport.soilPh.toFixed(1)} | N: {parsedReport.nitrogen} | P: {parsedReport.phosphorus} | K: {parsedReport.potassium}
+                  Extracted values: pH: {Number(parsedReport.soilPh ?? 0).toFixed(1)} | N: {parsedReport.nitrogen ?? 0} | P: {parsedReport.phosphorus ?? 0} | K: {parsedReport.potassium ?? 0}
                   {parsedReport.organicCarbon ? ` | OC: ${parsedReport.organicCarbon}%` : ''}
                 </Text>
               </Card>
@@ -756,13 +811,14 @@ export default function SoilAdvisorScreen() {
 
               <View style={styles.tipsList}>
                 {result.soilManagementTips
-                  .split('*')
-                  .filter((t) => t.trim().length > 0)
+                  .split(/\n+/)
+                  .map((line) => line.replace(/^\s*(?:[-•*]|\d+\.)\s*/, '').replace(/\*\*/g, '').trim())
+                  .filter((t) => t.length > 0)
                   .map((tip, i) => (
                     <View key={i} style={styles.tipRow}>
                       <View style={[styles.tipBullet, { backgroundColor: colors.primary }]} />
                       <Text style={[styles.tipText, { color: colors.foreground, fontFamily: typography.fontFamily.sans }]}>
-                        {tip.trim()}
+                        {tip}
                       </Text>
                     </View>
                   ))}

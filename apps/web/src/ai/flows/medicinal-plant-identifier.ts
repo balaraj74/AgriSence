@@ -1,7 +1,7 @@
 
 'use server';
 import { z } from 'zod';
-import { callGemini, getPrimaryModel } from "@/ai/model-config";
+import { callGemini, getVisionModel } from "@/ai/model-config";
 
 const IdentifyMedicinalPlantInputSchema = z.object({
   imageUris: z.array(z.string()).describe("A list of photos of a plant, as data URIs. Format: 'data:<mimetype>;base64,<encoded_data>'."),
@@ -47,7 +47,7 @@ If the image does not contain a recognizable medicinal plant from India or is no
               ];
 
               const output = await callGemini(promptPayload, {
-                preferredModel: getPrimaryModel(),
+                preferredModel: getVisionModel(),
                 responseSchema: IdentifyMedicinalPlantOutputSchema,
               });
               
