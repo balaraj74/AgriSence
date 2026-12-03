@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Text, View, type TextStyle, type ViewStyle } from 'react-native';
+import { View, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedProps,
@@ -25,19 +25,11 @@ export function usePressFeedback(disabled?: boolean) {
 
   const onPressIn = () => {
     if (disabled) return;
-    if (reducedMotion) {
-      pressed.value = withTiming(1, { duration: motion.duration.reduceFade });
-      return;
-    }
-    scale.value = withSpring(0.97, motion.spring);
+    if (!reducedMotion) scale.value = withSpring(0.985, motion.spring);
     pressed.value = withTiming(1, { duration: motion.duration.instant });
   };
 
   const onPressOut = () => {
-    if (reducedMotion) {
-      pressed.value = withTiming(0, { duration: motion.duration.reduceFade });
-      return;
-    }
     scale.value = withSpring(1, motion.spring);
     pressed.value = withTiming(0, { duration: motion.duration.fast });
   };
@@ -52,7 +44,7 @@ interface StaggerEntranceProps {
 }
 
 /**
- * Slides items subtly up (12 dp -> 0) with 40 ms stagger (max 8 items), or 120 ms fade when Reduce Motion is active.
+ * Slides items subtly up (8 dp -> 0) with 30 ms stagger (max 8 items), or 120 ms fade when Reduce Motion is active.
  */
 export function StaggerEntrance({ index = 0, children, style }: StaggerEntranceProps) {
   const { motion, reducedMotion } = useTheme();
@@ -73,7 +65,7 @@ export function StaggerEntrance({ index = 0, children, style }: StaggerEntranceP
 
   const animStyle = useAnimatedStyle(() => ({
     opacity: progress.value,
-    transform: reducedMotion ? [] : [{ translateY: (1 - progress.value) * 12 }],
+    transform: reducedMotion ? [] : [{ translateY: (1 - progress.value) * 8 }],
   }));
 
   return <Animated.View style={[animStyle, style]}>{children}</Animated.View>;
@@ -91,18 +83,19 @@ interface AnimatedNumberProps {
 export function AnimatedNumber({ value, format, style }: AnimatedNumberProps) {
   const { motion, reducedMotion } = useTheme();
   const [display, setDisplay] = useState(value);
-  const prevValueRef = React.useRef(value);
+  const displayedValue = React.useRef(value);
   const fade = useSharedValue(1);
 
   useEffect(() => {
-    const startVal = prevValueRef.current;
-    prevValueRef.current = value;
+    const startVal = displayedValue.current;
+    if (startVal === value) return;
 
-    if (reducedMotion || startVal === value) {
+    if (reducedMotion) {
+      displayedValue.current = value;
       fade.value = 0.6;
       fade.value = withTiming(1, { duration: motion.duration.reduceFade });
-      setDisplay(value);
-      return;
+      const frameId = requestAnimationFrame(() => setDisplay(value));
+      return () => cancelAnimationFrame(frameId);
     }
 
     const startTime = Date.now();
@@ -114,7 +107,8 @@ export function AnimatedNumber({ value, format, style }: AnimatedNumberProps) {
       const t = Math.min(1, elapsed / duration);
       // Ease-out cubic
       const eased = 1 - Math.pow(1 - t, 3);
-      setDisplay(startVal + (value - startVal) * eased);
+      displayedValue.current = startVal + (value - startVal) * eased;
+      setDisplay(displayedValue.current);
       if (t < 1) {
         frameId = requestAnimationFrame(tick);
       }
@@ -128,10 +122,11 @@ export function AnimatedNumber({ value, format, style }: AnimatedNumberProps) {
     opacity: fade.value,
   }));
 
-  const text = format ? format(display) : String(Math.round(display));
+  const visibleValue = reducedMotion ? value : display;
+  const text = format ? format(visibleValue) : String(Math.round(visibleValue));
   return (
     <Animated.Text style={[style, fadeStyle]}>
-      <Text style={style}>{text}</Text>
+      {text}
     </Animated.Text>
   );
 }

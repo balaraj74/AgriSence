@@ -1,270 +1,157 @@
-import React, { useEffect } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
+import React, { useEffect, useState } from 'react';
+import { Keyboard, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import {
-  BookOpen,
-  Home,
-  LayoutGrid,
-  MessageSquare,
-  User,
-} from 'lucide-react-native';
+import { BookOpen, Home, LayoutGrid, MessageSquare, User } from 'lucide-react-native';
 import { useTheme } from '../../theme';
 import { useI18n } from '../../i18n';
 import { useJournalTextStyle } from './useJournalTextStyle';
 
-interface TabItemViewProps {
-  routeName: string;
+const DOCK_HEIGHT = 62;
+const DOCK_GAP = 10;
+const TAB_MIN_WIDTH = 44;
+const DOCK_SPACING = 5;
+
+export function useDockContentInset() {
+  const { bottom } = useSafeAreaInsets();
+  return bottom + DOCK_HEIGHT + DOCK_GAP + 16;
+}
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+const icons = {
+  index: Home,
+  records: BookOpen,
+  ai: MessageSquare,
+  tools: LayoutGrid,
+  profile: User,
+};
+
+function TabItem({
+  name,
+  label,
+  focused,
+  labelSpace,
+  onPress,
+  onLongPress,
+}: {
+  name: keyof typeof icons;
   label: string;
   focused: boolean;
+  labelSpace: number;
   onPress: () => void;
   onLongPress: () => void;
-}
-
-function getTabIcon(routeName: string, color: string, focused: boolean, size = 21) {
-  const strokeWidth = focused ? 2 : 1.75;
-  switch (routeName) {
-    case 'index':
-      return <Home size={size} strokeWidth={strokeWidth} color={color} />;
-    case 'records':
-      return <BookOpen size={size} strokeWidth={strokeWidth} color={color} />;
-    case 'tools':
-      return <LayoutGrid size={size} strokeWidth={strokeWidth} color={color} />;
-    case 'ai':
-      return <MessageSquare size={size} strokeWidth={strokeWidth} color={color} />;
-    case 'profile':
-    default:
-      return <User size={size} strokeWidth={strokeWidth} color={color} />;
-  }
-}
-
-function CenterAiTab({
-  label,
-  focused,
-  onPress,
-  onLongPress,
-}: Omit<TabItemViewProps, 'routeName'>) {
-  const { colors, elevation, isDark, motion, reducedMotion } = useTheme();
+}) {
+  const { colors, motion, reducedMotion } = useTheme();
   const textStyle = useJournalTextStyle();
-  const scale = useSharedValue(focused ? 1.06 : 1);
+  const Icon = icons[name];
+  const selection = useSharedValue(focused ? 1 : 0);
 
   useEffect(() => {
-    if (reducedMotion) {
-      scale.value = 1;
-      return;
-    }
-    scale.value = withSpring(focused ? 1.06 : 1, motion.spring);
-  }, [focused, motion.spring, reducedMotion, scale]);
+    selection.value = withTiming(focused ? 1 : 0, {
+      duration: reducedMotion ? 0 : motion.duration.fast,
+    });
+  }, [focused, motion.duration.fast, reducedMotion, selection]);
 
-  const animStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
+  const tabSize = useAnimatedStyle(() => ({
+    flexBasis: TAB_MIN_WIDTH + selection.value * labelSpace,
   }));
 
+  const highlight = useAnimatedStyle(() => ({ opacity: selection.value }));
+
   return (
-    <Pressable
-      onPress={() => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-        onPress();
-      }}
-      onLongPress={onLongPress}
+    <AnimatedPressable
       accessibilityRole="tab"
-      accessibilityState={{ selected: focused }}
       accessibilityLabel={label}
-      style={styles.centerSlot}
+      accessibilityState={{ selected: focused }}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      style={[styles.tab, { backgroundColor: colors.surfaceMuted }, tabSize]}
     >
       <Animated.View
-        style={[
-          styles.centerOrb,
-          elevation.floating(isDark),
-          {
-            backgroundColor: focused ? colors.primaryPressed : colors.primary,
-            borderColor: isDark ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.85)',
-          },
-          animStyle,
-        ]}
-      >
-        <MessageSquare size={22} strokeWidth={2} color={colors.onPrimary} />
-      </Animated.View>
-      <Animated.Text
-        style={[
-          textStyle('caption'),
-          {
-            color: focused ? colors.primary : colors.inkSecondary,
-            marginTop: 2,
-          },
-        ]}
-        numberOfLines={1}
-      >
-        {label}
-      </Animated.Text>
-    </Pressable>
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFillObject, { backgroundColor: colors.primary }, highlight]}
+      />
+      <Icon
+        size={21}
+        strokeWidth={focused ? 2.15 : 1.8}
+        color={focused ? colors.onPrimary : colors.primary}
+      />
+    </AnimatedPressable>
   );
 }
 
-function TabItemView({
-  routeName,
-  label,
-  focused,
-  onPress,
-  onLongPress,
-}: TabItemViewProps) {
-  const { colors, borderRadius, motion, reducedMotion } = useTheme();
-  const textStyle = useJournalTextStyle();
-
-  const iconScale = useSharedValue(focused ? 1.08 : 1);
-  const labelOpacity = useSharedValue(focused ? 1 : 0.72);
-
-  useEffect(() => {
-    if (reducedMotion) {
-      iconScale.value = 1;
-      labelOpacity.value = withTiming(focused ? 1 : 0.72, {
-        duration: motion.duration.reduceFade,
-      });
-      return;
-    }
-    iconScale.value = withSpring(focused ? 1.08 : 1, motion.spring);
-    labelOpacity.value = withTiming(focused ? 1 : 0.72, {
-      duration: motion.duration.fast,
-    });
-  }, [
-    focused,
-    iconScale,
-    labelOpacity,
-    motion.duration.fast,
-    motion.duration.reduceFade,
-    motion.spring,
-    reducedMotion,
-  ]);
-
-  const iconAnim = useAnimatedStyle(() => ({
-    transform: [{ scale: iconScale.value }],
-  }));
-
-  const labelAnim = useAnimatedStyle(() => ({
-    opacity: labelOpacity.value,
-  }));
-
-  const tint = focused ? colors.primary : colors.inkSecondary;
-
-  return (
-    <Pressable
-      onPress={() => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-        onPress();
-      }}
-      onLongPress={onLongPress}
-      accessibilityRole="tab"
-      accessibilityState={{ selected: focused }}
-      accessibilityLabel={label}
-      style={styles.tabBtn}
-    >
-      <View
-        style={[
-          styles.tabIconWrap,
-          {
-            backgroundColor: focused ? colors.primarySoft : 'transparent',
-            borderRadius: borderRadius.pill,
-          },
-        ]}
-      >
-        <Animated.View style={iconAnim}>{getTabIcon(routeName, tint, focused)}</Animated.View>
-      </View>
-      <Animated.Text
-        style={[textStyle('caption'), { color: tint, marginTop: 2 }, labelAnim]}
-        numberOfLines={1}
-      >
-        {label}
-      </Animated.Text>
-    </Pressable>
-  );
-}
-
-export function BottomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
-  const { colors, isDark } = useTheme();
+export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
+  const { colors, isDark, elevation } = useTheme();
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const dockWidth = Math.min(400, width - insets.left - insets.right - 32);
+  const tabCount = state.routes.length;
+  const dockSpacing = (tabCount + 1) * DOCK_SPACING + 2;
+  const labelSpace = Math.max(0, Math.min(54, dockWidth - tabCount * TAB_MIN_WIDTH - dockSpacing));
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
 
-  const getTabTitle = (name: string, fallback?: string) => {
-    switch (name) {
-      case 'index':
-        return t('tabs.home');
-      case 'records':
-        return t('tabs.records');
-      case 'tools':
-        return t('tabs.tools');
-      case 'ai':
-        return t('tabs.ai');
-      case 'profile':
-        return t('tabs.profile');
-      default:
-        return fallback || name;
-    }
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
+  if (keyboardOpen) return null;
+
+  const labels = {
+    index: t('tabs.home'),
+    records: t('tabs.records'),
+    ai: t('tabs.ai'),
+    tools: t('tabs.tools'),
+    profile: t('tabs.profile'),
   };
-
-  const bottomPad = Math.max(insets.bottom, 8);
 
   return (
     <View
+      pointerEvents="box-none"
       style={[
-        styles.dock,
+        styles.dockPosition,
         {
-          backgroundColor: isDark ? '#0D2417' : colors.surface,
-          borderTopColor: colors.border,
-          paddingBottom: bottomPad,
+          left: insets.left + 16,
+          right: insets.right + 16,
+          bottom: insets.bottom + DOCK_GAP,
         },
       ]}
     >
-      <View style={styles.track}>
+      <View
+        style={[
+          styles.dock,
+          elevation.floating(isDark),
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
         {state.routes.map((route, index) => {
-          const { options } = descriptors[route.key] ?? {};
+          if (!(route.name in icons)) return null;
+          const name = route.name as keyof typeof icons;
           const focused = state.index === index;
-          const label = getTabTitle(route.name, options?.title);
-
-          const onPress = () => {
-            const event = navigation.emit({
-              type: 'tabPress',
-              target: route.key,
-              canPreventDefault: true,
-            });
-            if (!focused && !event.defaultPrevented) {
-              navigation.navigate(route.name, route.params);
-            }
-          };
-
-          const onLongPress = () => {
-            navigation.emit({
-              type: 'tabLongPress',
-              target: route.key,
-            });
-          };
-
-          if (route.name === 'ai') {
-            return (
-              <CenterAiTab
-                key={route.key}
-                label={label}
-                focused={focused}
-                onPress={onPress}
-                onLongPress={onLongPress}
-              />
-            );
-          }
 
           return (
-            <TabItemView
+            <TabItem
               key={route.key}
-              routeName={route.name}
-              label={label}
+              name={name}
+              label={labels[name]}
               focused={focused}
-              onPress={onPress}
-              onLongPress={onLongPress}
+              labelSpace={labelSpace}
+              onPress={() => {
+                const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+                if (!focused && !event.defaultPrevented) {
+                  Haptics.selectionAsync().catch(() => {});
+                  navigation.navigate(route.name, route.params);
+                }
+              }}
+              onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
             />
           );
         })}
@@ -274,42 +161,32 @@ export function BottomTabBar({ state, descriptors, navigation }: BottomTabBarPro
 }
 
 const styles = StyleSheet.create({
+  dockPosition: {
+    position: 'absolute',
+    alignItems: 'center',
+  },
   dock: {
-    borderTopWidth: 1,
-    paddingTop: 6,
-  },
-  track: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    minHeight: 56,
-    paddingHorizontal: 6,
+    borderRadius: 32,
+    width: '100%',
+    maxWidth: 400,
+    height: DOCK_HEIGHT,
+    gap: DOCK_SPACING,
+    padding: DOCK_SPACING,
   },
-  tabBtn: {
-    flex: 1,
-    minHeight: 54,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 2,
-  },
-  tabIconWrap: {
-    paddingHorizontal: 14,
-    paddingVertical: 5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  centerSlot: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    minHeight: 58,
-  },
-  centerOrb: {
-    width: 52,
-    height: 52,
+  tab: {
+    flexGrow: 1,
+    flexShrink: 1,
     borderRadius: 26,
-    borderWidth: 2,
-    marginTop: -18,
+    overflow: 'hidden',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: 5,
+  },
+  label: {
+    flexShrink: 1,
+    fontWeight: '600',
   },
 });

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { BlurView } from 'expo-blur';
 import LinearGradient from 'react-native-linear-gradient';
 import Animated, {
   interpolateColor,
@@ -44,29 +45,12 @@ export function JournalCard({
   accessibilityLabel,
   children,
 }: JournalCardProps) {
-  const { colors, isDark, borderRadius, elevation } = useTheme();
+  const { colors, borderRadius, isDark } = useTheme();
   const textStyle = useJournalTextStyle();
   const { scale, pressed, onPressIn, onPressOut, reducedMotion } = usePressFeedback(!onPress);
 
-  const surfaceColor =
-    variant === 'banner'
-      ? isDark
-        ? 'rgba(29, 62, 40, 0.84)'
-        : 'rgba(225, 239, 230, 0.86)'
-      : isDark
-      ? 'rgba(19, 43, 29, 0.78)'
-      : 'rgba(255, 255, 255, 0.82)';
-  const pressedSurfaceColor =
-    variant === 'banner'
-      ? colors.primarySoft
-      : isDark
-      ? 'rgba(27, 59, 40, 0.9)'
-      : 'rgba(239, 236, 227, 0.92)';
-  const glassBorderColor = isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(220, 214, 198, 0.92)';
-
-  const glassGradientColors = isDark
-    ? ['rgba(255, 255, 255, 0.08)', 'rgba(255, 255, 255, 0.01)']
-    : ['rgba(255, 255, 255, 0.95)', 'rgba(246, 245, 240, 0.55)'];
+  const surfaceColor = variant === 'banner' ? colors.primarySoft : isDark ? 'rgba(25, 42, 32, 0.35)' : 'rgba(255, 255, 255, 0.32)';
+  const pressedSurfaceColor = colors.surfaceMuted;
 
   const animStyle = useAnimatedStyle(() => ({
     transform: reducedMotion ? [] : [{ scale: scale.value }],
@@ -76,8 +60,6 @@ export function JournalCard({
       [surfaceColor, pressedSurfaceColor]
     ),
   }));
-
-  const cardShadow = elevation.card(isDark);
 
   const content = children ? (
     children
@@ -89,8 +71,7 @@ export function JournalCard({
             styles.iconTile,
             {
               backgroundColor: iconTint || colors.primarySoft,
-              borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(31,107,59,0.12)',
-              borderRadius: 22,
+              borderRadius: borderRadius.tile,
             },
           ]}
         >
@@ -143,22 +124,16 @@ export function JournalCard({
       <View
         style={[
           styles.cardBase,
-          cardShadow,
           {
             backgroundColor: surfaceColor,
-            borderColor: glassBorderColor,
+            borderColor: isDark ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.8)',
             borderRadius: borderRadius.card,
           },
           style,
         ]}
       >
-        <LinearGradient
-          pointerEvents="none"
-          colors={glassGradientColors}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
+        <BlurView pointerEvents="none" intensity={45} blurReductionFactor={2} experimentalBlurMethod="dimezisBlurView" tint={isDark ? "dark" : "light"} style={StyleSheet.absoluteFill} />
+        <LinearGradient pointerEvents="none" colors={isDark ? ['rgba(255,255,255,0.07)', 'rgba(255,255,255,0)'] : ['rgba(255,255,255,0.5)', 'rgba(255,255,255,0)']} style={StyleSheet.absoluteFill} />
         {content}
       </View>
     );
@@ -176,22 +151,16 @@ export function JournalCard({
       accessibilityLabel={accessibilityLabel || title}
       style={[
         styles.cardBase,
-        cardShadow,
         {
-          borderColor: glassBorderColor,
+          borderColor: isDark ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.8)',
           borderRadius: borderRadius.card,
         },
         animStyle,
         style,
       ]}
     >
-      <LinearGradient
-        pointerEvents="none"
-        colors={glassGradientColors}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
+      <BlurView pointerEvents="none" intensity={45} blurReductionFactor={2} experimentalBlurMethod="dimezisBlurView" tint={isDark ? "dark" : "light"} style={StyleSheet.absoluteFill} />
+        <LinearGradient pointerEvents="none" colors={isDark ? ['rgba(255,255,255,0.07)', 'rgba(255,255,255,0)'] : ['rgba(255,255,255,0.5)', 'rgba(255,255,255,0)']} style={StyleSheet.absoluteFill} />
       {content}
     </AnimatedPressable>
   );
@@ -200,6 +169,7 @@ export function JournalCard({
 const styles = StyleSheet.create({
   cardBase: {
     padding: 16,
+    borderWidth: 1,
     minHeight: 48,
     overflow: 'hidden',
   },
@@ -214,7 +184,6 @@ const styles = StyleSheet.create({
   iconTile: {
     width: 44,
     height: 44,
-    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,

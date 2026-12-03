@@ -1,16 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
   ActivityIndicator,
-  Dimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocationStore } from '../../src/store/location.store';
 import { useTheme } from '../../src/theme';
+import { useI18n } from '../../src/i18n';
+import { IconButton, StaggerEntrance, useJournalTextStyle } from '../../src/components/journal';
 import { Header } from '../../src/components/ui/Header';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../src/components/ui/Card';
 import { Button } from '../../src/components/ui/Button';
@@ -29,14 +29,10 @@ import {
   AlertCircle,
   Wind,
   Droplets,
-  ThermometerSun,
-  ThermometerSnowflake,
   Sunrise,
   Sunset,
   RefreshCw,
 } from 'lucide-react-native';
-
-const { width } = Dimensions.get('window');
 
 const weatherCodeMap: { [key: number]: { description: string; icon: React.ElementType } } = {
   0: { description: 'Clear sky', icon: Sun },
@@ -80,26 +76,24 @@ function getWeatherDescription(code: number): string {
 
 export default function WeatherScreen() {
   const { colors, typography, spacing, borderRadius } = useTheme();
+  const { t, bcp47Code } = useI18n();
+  const textStyle = useJournalTextStyle();
 
   const [weatherData, setWeatherData] = useState<WeatherOutput | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusText, setStatusText] = useState('Getting your location...');
 
-  const { location, fetchLocation } = useLocationStore();
+  const fetchLocation = useLocationStore((state) => state.fetchLocation);
 
-  useEffect(() => {
-    fetchWeather(false);
-  }, []);
-
-  const fetchWeather = async (forceRefresh = false) => {
+  const fetchWeather = useCallback(async (forceRefresh = false) => {
     setIsLoading(true);
     setErrorMsg(null);
     setWeatherData(null);
     setStatusText('Getting your location...');
 
     try {
-      let loc = location;
+      let loc = useLocationStore.getState().location;
       if (!loc || forceRefresh) {
         await fetchLocation(forceRefresh);
         loc = useLocationStore.getState().location;
@@ -124,19 +118,27 @@ export default function WeatherScreen() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [fetchLocation]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) fetchWeather();
+    });
+    return () => { active = false; };
+  }, [fetchWeather]);
 
   const getDayName = (dateStr: string) => {
     try {
       const date = new Date(dateStr);
       if (isNaN(date.getTime())) return dateStr;
-      return date.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' });
+      return date.toLocaleDateString(bcp47Code, { weekday: 'short', day: 'numeric', month: 'short' });
     } catch {
       return dateStr;
     }
   };
 
-  const todayStr = new Date().toLocaleDateString('en-US', {
+  const todayStr = new Date().toLocaleDateString(bcp47Code, {
     weekday: 'long',
     day: 'numeric',
     month: 'short',
@@ -145,7 +147,17 @@ export default function WeatherScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
-      <Header title="Weather Forecast" subtitle="Plan your field tasks with real-time forecast" />
+      <Header
+        title={t('tools.weatherTitle')}
+        rightElement={
+          <IconButton
+            icon={<RefreshCw size={18} strokeWidth={1.75} color={colors.primary} />}
+            accessibilityLabel="Refresh forecast"
+            disabled={isLoading}
+            onPress={() => fetchWeather(true)}
+          />
+        }
+      />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Error Alert */}
@@ -188,30 +200,18 @@ export default function WeatherScreen() {
 
         {/* Weather Content */}
         {weatherData && !isLoading && (
-          <View style={styles.weatherContainer}>
-            {/* Current Weather Card */}
-            <Card style={{ borderColor: colors.border, backgroundColor: colors.card }}>
+          <StaggerEntrance style={styles.weatherContainer}>
+            <Card style={{ borderColor: colors.border, backgroundColor: colors.primarySoft }}>
               <CardHeader>
-                <View style={styles.currentHeader}>
-                  <View>
-                    <CardTitle style={styles.locationTitle}>
-                      {weatherData.location?.name || 'Your Farm'}
-                    </CardTitle>
-                    <CardDescription style={{ fontFamily: typography.fontFamily.sans }}>
-                      {todayStr}
-                    </CardDescription>
-                  </View>
-                  <TouchableOpacity onPress={() => fetchWeather(true)} style={[styles.refreshBtn, { backgroundColor: colors.secondary }]}>
-                    <RefreshCw size={16} color={colors.primary} />
-                  </TouchableOpacity>
-                </View>
+                <CardTitle style={styles.locationTitle}>{weatherData.location?.name || 'Your Farm'}</CardTitle>
+                <CardDescription>{todayStr}</CardDescription>
               </CardHeader>
               <CardContent>
                 <View style={styles.currentBody}>
                   <View style={styles.currentTempRow}>
-                    <WeatherIconComponent code={weatherData.current.weatherCode} size={64} color={colors.accent} />
+                    <WeatherIconComponent code={weatherData.current.weatherCode} size={56} color={colors.primary} />
                     <View style={{ marginLeft: spacing[4] }}>
-                      <Text style={[styles.tempText, { color: colors.foreground, fontFamily: typography.fontFamily.sansBold }]}>
+                      <Text style={[textStyle('metric'), styles.tempText, { color: colors.ink }]}>
                         {Math.round(weatherData.current.temperature)}°C
                       </Text>
                       <Text
@@ -226,7 +226,7 @@ export default function WeatherScreen() {
                   </View>
 
                   {/* Conditions Grid */}
-                  <View style={[styles.grid, { backgroundColor: colors.secondary, borderRadius: borderRadius.md }]}>
+                  <View style={[styles.grid, { backgroundColor: colors.surface, borderRadius: borderRadius.md }]}>
                     <View style={styles.gridItem}>
                       <Droplets size={20} color={colors.primary} style={{ marginBottom: 4 }} />
                       <Text
@@ -235,7 +235,7 @@ export default function WeatherScreen() {
                           { color: colors.mutedForeground, fontFamily: typography.fontFamily.sansMedium },
                         ]}
                       >
-                        Humidity
+                        {t('home.humidity')}
                       </Text>
                       <Text
                         style={[
@@ -255,7 +255,7 @@ export default function WeatherScreen() {
                           { color: colors.mutedForeground, fontFamily: typography.fontFamily.sansMedium },
                         ]}
                       >
-                        Wind Speed
+                        {t('home.wind')}
                       </Text>
                       <Text
                         style={[
@@ -320,7 +320,7 @@ export default function WeatherScreen() {
             {/* 5-Day Forecast Card */}
             <Card style={{ borderColor: colors.border, backgroundColor: colors.card }}>
               <CardHeader>
-                <CardTitle>5-Day Forecast</CardTitle>
+                <CardTitle>{t('weather.dailyForecast')}</CardTitle>
                 {(weatherData as any).summary && (
                   <CardDescription style={{ fontFamily: typography.fontFamily.sans }}>
                     {(weatherData as any).summary}
@@ -328,70 +328,35 @@ export default function WeatherScreen() {
                 )}
               </CardHeader>
               <CardContent>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.forecastRow}>
-                  {weatherData.daily?.map((day, idx) => (
-                    <View
-                      key={idx}
-                      style={[
-                        styles.forecastItem,
-                        {
-                          backgroundColor: colors.secondary,
-                          borderColor: colors.border,
-                          borderRadius: borderRadius.md,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.forecastDay,
-                          { color: colors.foreground, fontFamily: typography.fontFamily.sansSemiBold },
-                        ]}
-                      >
+                {weatherData.daily?.map((day, index) => (
+                  <View
+                    key={day.date}
+                    style={[
+                      styles.forecastItem,
+                      index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+                    ]}
+                  >
+                    <WeatherIconComponent code={day.weatherCode} size={23} color={colors.primary} />
+                    <View style={styles.forecastCopy}>
+                      <Text style={[textStyle('label'), { color: colors.ink }]}>
                         {getDayName(day.date)}
                       </Text>
-                      <View style={styles.forecastIconBox}>
-                        <WeatherIconComponent code={day.weatherCode} size={36} color={colors.accent} />
-                      </View>
-                      <Text
-                        style={[
-                          styles.forecastDesc,
-                          { color: colors.mutedForeground, fontFamily: typography.fontFamily.sans },
-                        ]}
-                        numberOfLines={1}
-                      >
+                      <Text style={[textStyle('caption'), { color: colors.inkSecondary }]}>
                         {getWeatherDescription(day.weatherCode)}
                       </Text>
-
-                      <View style={styles.forecastTemps}>
-                        <View style={styles.tempMinMax}>
-                          <ThermometerSun size={12} color={colors.destructive} style={{ marginRight: 2 }} />
-                          <Text
-                            style={[
-                              styles.tempValue,
-                              { color: colors.foreground, fontFamily: typography.fontFamily.sansBold },
-                            ]}
-                          >
-                            {Math.round(day.maxTemp)}°
-                          </Text>
-                        </View>
-                        <View style={styles.tempMinMax}>
-                          <ThermometerSnowflake size={12} color={colors.info} style={{ marginRight: 2 }} />
-                          <Text
-                            style={[
-                              styles.tempValue,
-                              { color: colors.foreground, fontFamily: typography.fontFamily.sansBold },
-                            ]}
-                          >
-                            {Math.round(day.minTemp)}°
-                          </Text>
-                        </View>
-                      </View>
                     </View>
-                  ))}
-                </ScrollView>
+                    <Text
+                      accessibilityLabel={`High ${Math.round(day.maxTemp)} degrees, low ${Math.round(day.minTemp)} degrees`}
+                      style={[textStyle('label'), styles.forecastTemps, { color: colors.ink }]}
+                    >
+                      {Math.round(day.maxTemp)}°{'  '}
+                      <Text style={{ color: colors.inkSecondary }}>{Math.round(day.minTemp)}°</Text>
+                    </Text>
+                  </View>
+                ))}
               </CardContent>
             </Card>
-          </View>
+          </StaggerEntrance>
         )}
       </ScrollView>
     </SafeAreaView>
@@ -403,7 +368,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    padding: 16,
+    padding: 20,
     paddingBottom: 40,
     gap: 16,
   },
@@ -435,20 +400,8 @@ const styles = StyleSheet.create({
   weatherContainer: {
     gap: 16,
   },
-  currentHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
   locationTitle: {
     fontSize: 20,
-  },
-  refreshBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   currentBody: {
     gap: 16,
@@ -485,44 +438,16 @@ const styles = StyleSheet.create({
     fontSize: 14,
     marginTop: 1,
   },
-  forecastRow: {
-    flexDirection: 'row',
-    gap: 12,
-    paddingVertical: 4,
-  },
   forecastItem: {
-    width: 110,
-    padding: 12,
+    flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
+    gap: 12,
+    paddingVertical: 12,
   },
-  forecastDay: {
-    fontSize: 12,
-    textAlign: 'center',
-    marginBottom: 6,
-  },
-  forecastIconBox: {
-    height: 48,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  forecastDesc: {
-    fontSize: 10,
-    textAlign: 'center',
-    marginTop: 4,
-    height: 14,
+  forecastCopy: {
+    flex: 1,
   },
   forecastTemps: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 10,
-    width: '100%',
-  },
-  tempMinMax: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  tempValue: {
-    fontSize: 11,
+    fontVariant: ['tabular-nums'],
   },
 });

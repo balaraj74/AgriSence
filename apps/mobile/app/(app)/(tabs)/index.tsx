@@ -12,6 +12,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import { BlurView } from 'expo-blur';
 import LinearGradient from 'react-native-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
@@ -26,6 +28,7 @@ import {
   IndianRupee,
   Map as MapIcon,
   MapPin,
+  RefreshCw,
   MessageSquare,
   Search,
   Sprout,
@@ -34,18 +37,21 @@ import {
   X,
 } from 'lucide-react-native';
 import { useTheme } from '../../../src/theme';
-import { useI18n } from '../../../src/i18n';
+import { useI18n, type TranslationKey } from '../../../src/i18n';
 import { useAuth } from '../../../src/hooks/useAuth';
 import { useDashboardStats } from '../../../src/hooks/useFarmerContext';
 import { useLocationStore } from '../../../src/store/location.store';
 import { getFields } from '../../../src/services/firestore';
 import { getWeather } from '../../../src/services/ai';
 import {
+  AppLogo,
+  FarmBackdrop,
+  IconButton,
+  useDockContentInset,
   CardSkeleton,
   ContentCrossFade,
   InlineError,
   JournalCard,
-  LeafPullToRefresh,
   MetricCard,
   MetricSkeleton,
   OfflineBanner,
@@ -57,7 +63,6 @@ import {
   useJournalTextStyle,
 } from '../../../src/components/journal';
 
-const WHEAT_SUNSET_HERO = require('../../../assets/images/photos/hero-wheat-sunset.jpg');
 const AERIAL_FIELD_PHOTO = require('../../../assets/images/photos/field-aerial-green.jpg');
 
 const DEFAULT_CROPS = [
@@ -87,12 +92,12 @@ const DEFAULT_CROPS = [
   },
 ];
 
-function describeCondition(code?: number): string {
-  if (code === undefined || code === null) return 'Clear';
-  if (code === 0) return 'Bright and Sunny';
-  if (code >= 1 && code <= 3) return 'Partly cloudy';
-  if (code >= 45 && code <= 48) return 'Foggy';
-  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'Rain';
+function weatherConditionKey(code?: number): TranslationKey {
+  if (code === undefined || code === null) return 'weather.clear';
+  if (code === 0) return 'weather.clear';
+  if (code >= 1 && code <= 3) return 'weather.partlyCloudy';
+  if (code >= 45 && code <= 48) return 'weather.fog';
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'weather.rain';
   if (
     code === 71 ||
     code === 73 ||
@@ -101,10 +106,10 @@ function describeCondition(code?: number): string {
     code === 85 ||
     code === 86
   ) {
-    return 'Snow';
+    return 'weather.snow';
   }
-  if (code >= 95) return 'Storm';
-  return 'Cloudy';
+  if (code >= 95) return 'weather.storm';
+  return 'weather.cloudy';
 }
 
 function isBadSprayWeather(
@@ -130,11 +135,12 @@ export default function HomeScreen() {
   const router = useRouter();
   const isFocused = useIsFocused();
   const insets = useSafeAreaInsets();
+  const dockInset = useDockContentInset();
   const { user } = useAuth();
   const { stats, context, isLoading, isError: statsError, refetch } = useDashboardStats(user?.uid);
   const { location, fetchLocation } = useLocationStore();
-  const { colors, isDark, spacing, borderRadius, elevation } = useTheme();
-  const { t } = useI18n();
+  const { colors, isDark, spacing, borderRadius, elevation, reducedMotion, motion } = useTheme();
+  const { t, bcp47Code } = useI18n();
   const textStyle = useJournalTextStyle();
 
   const [baseTimestamp] = useState(() => Date.now());
@@ -167,27 +173,12 @@ export default function HomeScreen() {
   });
 
   const weatherDays = useMemo(() => {
-    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const monthNames = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-
+    const weekdays = new Intl.DateTimeFormat(bcp47Code, { weekday: 'short' });
     if (weatherData?.daily && weatherData.daily.length > 0) {
       return weatherData.daily.slice(0, 5).map((item, i) => {
         const d = new Date(item.date);
         const validDate = !isNaN(d.getTime()) ? d : new Date(baseTimestamp + i * 86400000);
-        const wCode = i === 0 ? weatherData.current?.weatherCode : item.weatherCode;
+        const wCode = i === 0 ? weatherData.current?.weatherCode ?? item.weatherCode : item.weatherCode;
         const dailyItem = item as typeof item & {
           humidity?: number | null;
           windSpeed?: number | null;
@@ -211,13 +202,12 @@ export default function HomeScreen() {
         );
         return {
           id: i,
-          day: i === 0 ? 'Today' : dayNames[validDate.getDay()] ?? 'Day',
-          dateStr: `${dayNames[validDate.getDay()]}, ${validDate.getDate().toString().padStart(2, '0')} ${monthNames[validDate.getMonth()]} ${validDate.getFullYear()}`,
+          day: i === 0 ? t('home.today') : weekdays.format(validDate),
           temp: avgTemp,
           humidity,
           wind,
           weatherCode: wCode,
-          condition: describeCondition(wCode),
+          condition: t(weatherConditionKey(wCode)),
           isToday: i === 0,
         };
       });
@@ -227,8 +217,7 @@ export default function HomeScreen() {
       const d = new Date(baseTimestamp + i * 86400000);
       return {
         id: i,
-        day: i === 0 ? 'Today' : dayNames[d.getDay()]!,
-        dateStr: `${dayNames[d.getDay()]}, ${d.getDate().toString().padStart(2, '0')} ${monthNames[d.getMonth()]} ${validYear(d)}`,
+        day: i === 0 ? t('home.today') : weekdays.format(d),
         temp: null as number | null,
         humidity: null as number | null,
         wind: null as number | null,
@@ -237,8 +226,9 @@ export default function HomeScreen() {
         isToday: i === 0,
       };
     });
-  }, [baseTimestamp, t, weatherData, weatherLoading]);
+  }, [baseTimestamp, bcp47Code, t, weatherData, weatherLoading]);
 
+  const todayLabel = new Intl.DateTimeFormat(bcp47Code, { weekday: 'long', day: 'numeric', month: 'long' }).format(baseTimestamp);
   const activeDay = weatherDays[selectedDayId] ?? weatherDays[0]!;
 
   const greetingTitle = useMemo(() => {
@@ -254,9 +244,13 @@ export default function HomeScreen() {
   }, [t, user?.displayName]);
 
   const handleRefresh = async () => {
+    if (refreshing) return;
     setRefreshing(true);
-    await Promise.all([refetch(), refetchFields(), fetchLocation(true), refetchWeather()]);
-    setRefreshing(false);
+    try {
+      await Promise.allSettled([refetch(), refetchFields(), fetchLocation(true), refetchWeather()]);
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const handleLocationTarget = () => {
@@ -310,9 +304,51 @@ export default function HomeScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <FarmBackdrop />
       {isFocused ? (
-        <StatusBar style="light" backgroundColor="transparent" translucent />
+        <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor="transparent" translucent />
       ) : null}
+
+      <View
+        style={[
+          styles.masthead,
+          {
+            paddingTop: insets.top + spacing[2],
+            paddingHorizontal: spacing.screenPadding,
+          },
+        ]}
+      >
+        <View style={styles.brandRow}>
+          <AppLogo size={32} />
+          <Text style={[textStyle('bodyStrong'), { color: colors.primary }]}>AgriSence</Text>
+        </View>
+        <View style={styles.mastheadActions}>
+          <IconButton
+            icon={<RefreshCw size={18} strokeWidth={1.75} color={colors.primary} />}
+            accessibilityLabel={t('home.refresh')}
+            onPress={handleRefresh}
+            disabled={refreshing}
+            style={{ borderRadius: 24 }}
+          />
+          <Pressable
+            onPress={() => router.push('/(app)/(tabs)/profile')}
+            accessibilityRole="button"
+            accessibilityLabel={t('tabs.profile')}
+            style={({ pressed }) => [
+              styles.avatarButton,
+              { backgroundColor: pressed ? colors.surfaceMuted : colors.primarySoft },
+            ]}
+          >
+            {hasPhoto ? (
+              <Image source={{ uri: user?.photoURL ?? undefined }} style={styles.avatarImage} />
+            ) : (
+              <Text style={[textStyle('label'), { color: colors.primary }]}>
+                {getInitials(displayName)}
+              </Text>
+            )}
+          </Pressable>
+        </View>
+      </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -325,308 +361,197 @@ export default function HomeScreen() {
             colors={[colors.primary]}
           />
         }
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={{ paddingBottom: dockInset }}
       >
-        {/* Full-bleed Photographic Hero Header (Screenshot 1 & 2) */}
-        <ImageBackground
-          source={isDark ? AERIAL_FIELD_PHOTO : WHEAT_SUNSET_HERO}
-          style={[styles.heroBanner, { paddingTop: Math.max(insets.top, 20) + 10 }]}
-          imageStyle={styles.heroBannerImg}
-          resizeMode="cover"
-        >
-          <LinearGradient
-            colors={
-              isDark
-                ? ['rgba(10, 31, 19, 0.78)', 'rgba(10, 31, 19, 0.52)', 'rgba(10, 31, 19, 0.94)']
-                : ['rgba(36, 22, 10, 0.62)', 'rgba(48, 30, 12, 0.34)', 'rgba(28, 18, 8, 0.74)']
-            }
-            locations={[0, 0.5, 1]}
-            style={StyleSheet.absoluteFill}
-          />
+        <View style={[styles.dashboardIntro, { paddingHorizontal: spacing.screenPadding }]}>
+          <Text style={[textStyle('body'), { color: colors.inkSecondary }]}>{greetingTitle}</Text>
+          <Text accessibilityRole="header" style={[textStyle('display'), { color: colors.ink }]}>
+            {t('home.farmToday')}
+          </Text>
+          <Text style={[textStyle('label'), { color: colors.inkSecondary }]}>
+            {todayLabel}
+          </Text>
+        </View>
 
-          <View style={styles.heroInner}>
-            {/* Top Avatar & Greeting Row */}
-            <View style={styles.heroTopRow}>
-              <View style={styles.greetingCol}>
-                <Text style={[textStyle('title2'), styles.heroGreeting]} numberOfLines={1}>
-                  {greetingTitle}
-                </Text>
-                <Text style={[textStyle('caption'), styles.heroDate]} numberOfLines={1}>
-                  {activeDay.dateStr}
-                </Text>
+        <View style={{ paddingHorizontal: spacing.screenPadding }}>
+          {hasOfflineCachedError ? <OfflineBanner /> : null}
+
+          <StaggerEntrance>
+            {hasBlockingWeatherError ? (
+              <InlineError message={t('home.weatherUnavailable')} onRetry={() => refetchWeather()} />
+            ) : (
+              <View style={styles.weatherCard}>
+                <Pressable
+                  onPress={() => router.push('/(app)/weather')}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('tools.weatherTitle')}
+                  style={({ pressed }) => [styles.weatherHeader, pressed && { opacity: 0.7 }]}
+                >
+                  <View style={styles.weatherHeading}>
+                    <Text style={[textStyle('title2'), { color: colors.ink }]}>
+                      {t('home.weatherLabel')}
+                    </Text>
+                    <View style={styles.weatherLocation}>
+                      <MapPin size={13} strokeWidth={1.75} color={colors.inkSecondary} />
+                      <Text style={[textStyle('caption'), { color: colors.inkSecondary, flexShrink: 1 }]}>
+                        {locationName}
+                      </Text>
+                    </View>
+                  </View>
+                  <ArrowUpRight size={19} strokeWidth={1.75} color={colors.primary} />
+                </Pressable>
+
+                <Animated.View
+                  key={activeDay.id}
+                  entering={reducedMotion ? undefined : FadeIn.duration(motion.duration.fast)}
+                  style={[
+                    styles.weatherSplit,
+                    {
+                      backgroundColor: isDark ? 'rgba(25,40,32,0.32)' : 'rgba(255,255,255,0.32)',
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <BlurView pointerEvents="none" intensity={45} blurReductionFactor={2} experimentalBlurMethod="dimezisBlurView" tint={isDark ? "dark" : "light"} style={StyleSheet.absoluteFill} />
+                  <View style={styles.weatherReading}>
+                    <View style={styles.tempRow}>
+                      {renderWmoIcon(activeDay.weatherCode, 27, colors.accent)}
+                      <Text
+                        style={[textStyle('metric'), styles.weatherTempNum, { color: colors.ink }]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                      >
+                        {activeDay.temp !== null ? `${activeDay.temp}°C` : '—'}
+                      </Text>
+                    </View>
+                    <Text style={[textStyle('caption'), { color: colors.inkSecondary }]}>
+                      {activeDay.condition}
+                    </Text>
+                  </View>
+
+                  <View style={styles.weatherStats}>
+                    {[
+                      {
+                        label: t('home.humidity'),
+                        value: activeDay.humidity !== null ? `${activeDay.humidity}%` : '—',
+                        Icon: Droplets,
+                      },
+                      {
+                        label: t('home.wind'),
+                        value: activeDay.wind !== null ? `${activeDay.wind} km/h` : '—',
+                        Icon: Wind,
+                      },
+                    ].map(({ label, value, Icon }) => (
+                      <View key={label} style={styles.weatherMetricLine}>
+                        <Icon size={14} strokeWidth={1.75} color={colors.primary} />
+                        <Text style={[textStyle('caption'), { color: colors.inkSecondary, flexShrink: 1 }]}>
+                          {label}
+                        </Text>
+                        <Text style={[textStyle('label'), styles.weatherStatNum, { color: colors.ink }]}>
+                          {value}
+                        </Text>
+                      </View>
+                    ))}
+                    {activeDay.wind !== null && activeDay.humidity !== null ? (
+                      <Text
+                        style={[textStyle('caption'), { color: badSpray ? colors.accent : colors.primary }]}
+                      >
+                        {t(badSpray ? 'home.sprayCautionShort' : 'home.sprayGoodShort')}
+                      </Text>
+                    ) : null}
+                  </View>
+                </Animated.View>
+
+                <WeatherStrip days={weatherDays} selectedId={activeDay.id} onSelect={setSelectedDayId} />
               </View>
+            )}
+          </StaggerEntrance>
+        </View>
 
-              <Pressable
-                onPress={() => router.push('/(app)/(tabs)/profile')}
-                accessibilityRole="button"
-                accessibilityLabel={t('tabs.profile')}
-                style={styles.heroAvatarBtn}
-              >
-                {hasPhoto ? (
-                  <Image source={{ uri: user!.photoURL! }} style={styles.avatarImage} />
-                ) : (
-                  <Text style={[textStyle('label'), { color: '#FFFFFF' }]}>
-                    {getInitials(displayName)}
-                  </Text>
-                )}
-              </Pressable>
+        <View style={[styles.bodySections, { paddingHorizontal: spacing.screenPadding }]}>
+          <StaggerEntrance index={1}>
+            <SectionHeader title={t('home.shortcuts')} style={styles.sectionGap} />
+            <View style={styles.shortcutsRow}>
+              {[
+                {
+                  label: t('home.scanCrop'),
+                  href: '/(app)/disease-check' as const,
+                  icon: <Camera size={19} strokeWidth={1.75} color={colors.primary} />,
+                },
+                {
+                  label: t('home.askAi'),
+                  href: '/(app)/chatbot' as const,
+                  icon: <MessageSquare size={19} strokeWidth={1.75} color={colors.primary} />,
+                },
+                {
+                  label: t('home.marketPrices'),
+                  href: '/(app)/market' as const,
+                  icon: <TrendingUp size={19} strokeWidth={1.75} color={colors.primary} />,
+                },
+              ].map((item) => (
+                <JournalCard
+                  key={item.href}
+                  onPress={() => router.push(item.href)}
+                  accessibilityLabel={item.label}
+                  style={styles.shortcutTile}
+                >
+                  <View style={styles.shortcutInner}>
+                    <View
+                      style={[
+                        styles.shortcutCircle,
+                        { backgroundColor: colors.primarySoft },
+                      ]}
+                    >
+                      {item.icon}
+                    </View>
+                    <Text
+                      style={[textStyle('label'), styles.shortcutLabel, { color: colors.ink }]}
+                      numberOfLines={2}
+                    >
+                      {item.label}
+                    </Text>
+                  </View>
+                </JournalCard>
+              ))}
             </View>
-
-            {/* Bold Hero Headline */}
-            <Text style={[textStyle('title1'), styles.heroHeadline]} numberOfLines={2}>
-              {t('home.heroHeadline')}
-            </Text>
-
-            {/* Frosted Glass Search Pill + Circular White/Green Location Pin */}
+          </StaggerEntrance>
+          <StaggerEntrance index={2}>
+            <SectionHeader
+              title={t('home.myFields')}
+              onActionPress={() => router.push('/(app)/field-mapping')}
+              style={styles.sectionGap}
+            />
             <View style={styles.searchRow}>
-              <View style={styles.heroSearchPill}>
-                <Search size={18} strokeWidth={1.75} color="rgba(255,255,255,0.88)" />
+              <View style={[styles.fieldSearch, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <Search size={18} strokeWidth={1.75} color={colors.inkSecondary} />
                 <TextInput
                   value={searchQuery}
                   onChangeText={setSearchQuery}
                   placeholder={t('home.searchPlaceholder')}
-                  placeholderTextColor="rgba(255,255,255,0.72)"
+                  placeholderTextColor={colors.inkTertiary}
+                  selectionColor={colors.primary}
                   returnKeyType="search"
-                  onSubmitEditing={() => Keyboard.dismiss()}
-                  style={[textStyle('body'), styles.heroSearchInput]}
+                  onSubmitEditing={Keyboard.dismiss}
+                  style={[textStyle('body'), styles.fieldSearchInput, { color: colors.ink }]}
                   accessibilityLabel={t('home.searchPlaceholder')}
                 />
-                {searchQuery.length > 0 ? (
+                {searchQuery ? (
                   <Pressable
                     onPress={() => setSearchQuery('')}
                     hitSlop={10}
                     accessibilityRole="button"
                     accessibilityLabel={t('common.clear')}
                   >
-                    <X size={16} strokeWidth={1.75} color="#FFFFFF" />
+                    <X size={16} strokeWidth={1.75} color={colors.inkSecondary} />
                   </Pressable>
                 ) : null}
               </View>
-
-              <Pressable
+              <IconButton
                 onPress={handleLocationTarget}
-                accessibilityRole="button"
-                accessibilityLabel={locationName}
-                style={[
-                  styles.locationCircleBtn,
-                  { backgroundColor: isDark ? colors.primary : '#FFFFFF' },
-                ]}
-              >
-                <MapPin
-                  size={20}
-                  strokeWidth={2}
-                  color={isDark ? colors.onPrimary : colors.primary}
-                />
-              </Pressable>
-            </View>
-          </View>
-        </ImageBackground>
-
-        {/* Overlapping Frosted Weather Showcase Card */}
-        <View style={[styles.overlapSection, { paddingHorizontal: spacing.screenPadding }]}>
-          <LeafPullToRefresh refreshing={refreshing} label={t('home.weatherLoading')} />
-
-          {hasOfflineCachedError ? <OfflineBanner /> : null}
-
-          <StaggerEntrance index={0}>
-            {hasBlockingWeatherError ? (
-              <InlineError
-                message={t('home.weatherUnavailable')}
-                onRetry={() => refetchWeather()}
+                accessibilityLabel={t('records.fieldsTitle')}
+                icon={<MapPin size={19} strokeWidth={1.75} color={colors.primary} />}
               />
-            ) : (
-              <Pressable
-                onPress={() => router.push('/(app)/weather')}
-                accessibilityRole="button"
-                accessibilityLabel={t('tools.weatherTitle')}
-                style={[
-                  styles.weatherGlassCard,
-                  elevation.floating(isDark),
-                  isDark
-                    ? {
-                        backgroundColor: 'rgba(19, 43, 29, 0.88)',
-                        borderColor: 'rgba(255, 255, 255, 0.18)',
-                      }
-                    : {
-                        backgroundColor: 'rgba(255, 255, 255, 0.92)',
-                        borderColor: 'rgba(220, 214, 198, 0.95)',
-                      },
-                ]}
-              >
-                <LinearGradient
-                  pointerEvents="none"
-                  colors={
-                    isDark
-                      ? ['rgba(255, 255, 255, 0.09)', 'rgba(255, 255, 255, 0.01)']
-                      : ['rgba(255, 255, 255, 0.98)', 'rgba(246, 244, 236, 0.88)']
-                  }
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={StyleSheet.absoluteFill}
-                />
-
-                {/* 5-Day Full-Width Pills across top */}
-                <WeatherStrip
-                  days={weatherDays}
-                  selectedId={selectedDayId}
-                  onSelect={setSelectedDayId}
-                  inverted={isDark}
-                />
-
-                {/* Weather Temperature & Aligned Stats Split */}
-                <View style={styles.weatherSplit}>
-                  <View style={styles.weatherLeft}>
-                    <View style={styles.tempRow}>
-                      {renderWmoIcon(
-                        activeDay.weatherCode,
-                        34,
-                        isDark ? colors.primary : colors.accent
-                      )}
-                      <Text
-                        style={[
-                          textStyle('display'),
-                          styles.weatherTempNum,
-                          { color: isDark ? '#FFFFFF' : colors.ink },
-                        ]}
-                      >
-                        {activeDay.temp !== null ? `${activeDay.temp}°C` : '--°'}
-                      </Text>
-                    </View>
-                    <View style={styles.weatherSubRow}>
-                      <MapPin
-                        size={13}
-                        strokeWidth={1.75}
-                        color={isDark ? 'rgba(255,255,255,0.82)' : colors.primary}
-                      />
-                      <Text
-                        style={[
-                          textStyle('caption'),
-                          {
-                            color: isDark ? 'rgba(255,255,255,0.9)' : colors.ink,
-                            fontWeight: '600',
-                            flexShrink: 1,
-                          },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {locationName}
-                      </Text>
-                    </View>
-                    <Text
-                      style={[
-                        textStyle('caption'),
-                        { color: isDark ? 'rgba(255,255,255,0.74)' : colors.inkSecondary },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {activeDay.condition}
-                    </Text>
-                  </View>
-
-                  <View style={styles.weatherRight}>
-                    <View style={styles.weatherMetricLine}>
-                      <Droplets
-                        size={14}
-                        strokeWidth={1.75}
-                        color={isDark ? 'rgba(255,255,255,0.82)' : colors.primary}
-                      />
-                      <Text
-                        style={[
-                          textStyle('caption'),
-                          { color: isDark ? 'rgba(255,255,255,0.78)' : colors.inkSecondary },
-                        ]}
-                      >
-                        {t('home.humidity')}
-                      </Text>
-                      <Text
-                        style={[
-                          textStyle('label'),
-                          styles.weatherStatNum,
-                          { color: isDark ? '#FFFFFF' : colors.ink },
-                        ]}
-                      >
-                        {activeDay.humidity !== null ? `${activeDay.humidity}%` : '--%'}
-                      </Text>
-                    </View>
-
-                    <View style={styles.weatherMetricLine}>
-                      <Wind
-                        size={14}
-                        strokeWidth={1.75}
-                        color={isDark ? 'rgba(255,255,255,0.82)' : colors.primary}
-                      />
-                      <Text
-                        style={[
-                          textStyle('caption'),
-                          { color: isDark ? 'rgba(255,255,255,0.78)' : colors.inkSecondary },
-                        ]}
-                      >
-                        {t('home.wind')}
-                      </Text>
-                      <Text
-                        style={[
-                          textStyle('label'),
-                          styles.weatherStatNum,
-                          { color: isDark ? '#FFFFFF' : colors.ink },
-                        ]}
-                      >
-                        {activeDay.wind !== null ? `${activeDay.wind} km/h` : '--'}
-                      </Text>
-                    </View>
-
-                    <View
-                      style={[
-                        styles.sprayBadgePill,
-                        {
-                          backgroundColor: isDark
-                            ? 'rgba(255, 255, 255, 0.16)'
-                            : badSpray
-                            ? colors.accentSoft
-                            : colors.primarySoft,
-                        },
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.glowDot,
-                          {
-                            backgroundColor: badSpray
-                              ? '#D97706'
-                              : isDark
-                              ? '#4ADE80'
-                              : colors.success,
-                          },
-                        ]}
-                      />
-                      <Text
-                        style={[
-                          textStyle('caption'),
-                          {
-                            color: isDark
-                              ? '#FFFFFF'
-                              : badSpray
-                              ? '#9A3412'
-                              : colors.primary,
-                            fontWeight: '600',
-                          },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {activeDay.wind !== null && activeDay.humidity !== null
-                          ? t(badSpray ? 'home.sprayCautionShort' : 'home.sprayGoodShort')
-                          : t('home.weatherLabel')}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-              </Pressable>
-            )}
-          </StaggerEntrance>
-        </View>
-
-        <View style={[styles.bodySections, { paddingHorizontal: spacing.screenPadding }]}>
-          {/* Crop Filter Pills with "All" + Circular Crop Thumbnails */}
-          <StaggerEntrance index={1}>
+            </View>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -639,60 +564,16 @@ export default function HomeScreen() {
                 accessibilityLabel={t('home.allCrops')}
                 style={[
                   styles.cropPill,
-                  styles.allCropPill,
-                  elevation.card(isDark),
                   {
-                    backgroundColor:
-                      selectedCrop === null
-                        ? isDark
-                          ? colors.primary
-                          : colors.accent
-                        : colors.surface,
-                    borderColor:
-                      selectedCrop === null
-                        ? isDark
-                          ? colors.primary
-                          : colors.accent
-                        : colors.border,
-                    borderRadius: borderRadius.pill,
+                    backgroundColor: selectedCrop === null ? colors.primarySoft : colors.surface,
+                    borderColor: selectedCrop === null ? colors.primary : colors.border,
+                    borderRadius: borderRadius.tile,
                   },
                 ]}
               >
-                <View
-                  style={[
-                    styles.allCropIconCircle,
-                    {
-                      backgroundColor:
-                        selectedCrop === null
-                          ? 'rgba(255,255,255,0.22)'
-                          : colors.primarySoft,
-                    },
-                  ]}
-                >
-                  <Sprout
-                    size={15}
-                    strokeWidth={2}
-                    color={
-                      selectedCrop === null
-                        ? isDark
-                          ? colors.onPrimary
-                          : colors.onAccent
-                        : colors.primary
-                    }
-                  />
-                </View>
+                <Sprout size={15} strokeWidth={1.75} color={colors.primary} />
                 <Text
-                  style={[
-                    textStyle('label'),
-                    {
-                      color:
-                        selectedCrop === null
-                          ? isDark
-                            ? colors.onPrimary
-                            : colors.onAccent
-                          : colors.ink,
-                    },
-                  ]}
+                  style={[textStyle('label'), { color: selectedCrop === null ? colors.primary : colors.ink }]}
                   numberOfLines={1}
                 >
                   {t('home.allCrops')}
@@ -701,8 +582,6 @@ export default function HomeScreen() {
 
               {cropItems.map((crop) => {
                 const selected = selectedCrop === crop.name;
-                const activeBg = isDark ? colors.primary : colors.accent;
-                const activeText = isDark ? colors.onPrimary : colors.onAccent;
                 return (
                   <Pressable
                     key={crop.name}
@@ -712,11 +591,10 @@ export default function HomeScreen() {
                     accessibilityLabel={crop.name}
                     style={[
                       styles.cropPill,
-                      elevation.card(isDark),
                       {
-                        backgroundColor: selected ? activeBg : colors.surface,
-                        borderColor: selected ? activeBg : colors.border,
-                        borderRadius: borderRadius.pill,
+                        backgroundColor: selected ? colors.primarySoft : colors.surface,
+                        borderColor: selected ? colors.primary : colors.border,
+                        borderRadius: borderRadius.tile,
                       },
                     ]}
                   >
@@ -724,7 +602,7 @@ export default function HomeScreen() {
                     <Text
                       style={[
                         textStyle('label'),
-                        { color: selected ? activeText : colors.ink },
+                        { color: selected ? colors.primary : colors.ink },
                       ]}
                       numberOfLines={1}
                     >
@@ -734,15 +612,6 @@ export default function HomeScreen() {
                 );
               })}
             </ScrollView>
-          </StaggerEntrance>
-
-          {/* My Fields — Full-bleed Aerial Field Cards (Screenshot 1 & 2) */}
-          <StaggerEntrance index={2}>
-            <SectionHeader
-              title={t('home.myFields')}
-              onActionPress={() => router.push('/(app)/field-mapping')}
-              style={styles.sectionGap}
-            />
             <ContentCrossFade
               loading={fieldsLoading}
               skeleton={
@@ -900,7 +769,6 @@ export default function HomeScreen() {
             </ContentCrossFade>
           </StaggerEntrance>
 
-          {/* Farm Insights — 2x2 MetricCards with Circular Icon Badges (Screenshot 2) */}
           <StaggerEntrance index={3}>
             <SectionHeader
               title={t('home.farmInsights')}
@@ -944,11 +812,6 @@ export default function HomeScreen() {
                     stats?.activeCrops && stats.activeCrops > 0 ? stats.activeCrops : null
                   }
                   emptyHint={t('home.hintAddCrop')}
-                  sparkline={
-                    stats?.activeCrops && stats.activeCrops > 0
-                      ? [1, 2, stats.activeCrops]
-                      : undefined
-                  }
                   icon={<Sprout size={18} strokeWidth={1.75} color={colors.primary} />}
                   onPress={() => router.push('/(app)/crops')}
                   style={styles.metricCell}
@@ -960,11 +823,6 @@ export default function HomeScreen() {
                   }
                   formatValue={(v) => `${Math.round(v)}%`}
                   emptyHint={t('home.hintRunScan')}
-                  sparkline={
-                    stats && (stats.recentDiagnoses ?? 0) > 0
-                      ? [82, 86, stats.healthScore]
-                      : undefined
-                  }
                   icon={<HeartPulse size={18} strokeWidth={1.75} color={colors.primary} />}
                   onPress={() => router.push('/(app)/disease-check')}
                   style={styles.metricCell}
@@ -986,109 +844,37 @@ export default function HomeScreen() {
             </ContentCrossFade>
           </StaggerEntrance>
 
-          {/* Quick Actions Strip */}
-          <StaggerEntrance index={4}>
-            <SectionHeader title={t('home.shortcuts')} style={styles.sectionGap} />
-            <View style={styles.shortcutsRow}>
-              {[
-                {
-                  label: t('home.scanCrop'),
-                  href: '/(app)/disease-check' as const,
-                  icon: <Camera size={19} strokeWidth={1.75} color={colors.primary} />,
-                },
-                {
-                  label: t('home.askAi'),
-                  href: '/(app)/chatbot' as const,
-                  icon: <MessageSquare size={19} strokeWidth={1.75} color={colors.primary} />,
-                },
-                {
-                  label: t('home.marketPrices'),
-                  href: '/(app)/market' as const,
-                  icon: <TrendingUp size={19} strokeWidth={1.75} color={colors.primary} />,
-                },
-              ].map((item) => (
-                <JournalCard
-                  key={item.href}
-                  onPress={() => router.push(item.href)}
-                  accessibilityLabel={item.label}
-                  style={styles.shortcutTile}
-                >
-                  <View style={styles.shortcutInner}>
-                    <View
-                      style={[
-                        styles.shortcutCircle,
-                        { backgroundColor: colors.primarySoft },
-                      ]}
-                    >
-                      {item.icon}
-                    </View>
-                    <Text
-                      style={[textStyle('label'), styles.shortcutLabel, { color: colors.ink }]}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                    >
-                      {item.label}
-                    </Text>
-                  </View>
-                </JournalCard>
-              ))}
-            </View>
-          </StaggerEntrance>
         </View>
       </ScrollView>
     </View>
   );
 }
 
-function validYear(d: Date): number {
-  return Number.isNaN(d.getTime()) ? 2026 : d.getFullYear();
-}
-
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
   },
-  scrollContent: {
-    paddingBottom: 40,
-  },
-  heroBanner: {
-    borderBottomLeftRadius: 30,
-    borderBottomRightRadius: 30,
-    overflow: 'hidden',
-    paddingHorizontal: 20,
-    paddingBottom: 88,
-  },
-  heroBannerImg: {
-    borderBottomLeftRadius: 30,
-    borderBottomRightRadius: 30,
-  },
-  heroInner: {
-    gap: 14,
-  },
-  heroTopRow: {
+  masthead: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
+    paddingBottom: 9,
   },
-  greetingCol: {
-    flex: 1,
-    minWidth: 0,
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
   },
-  heroGreeting: {
-    color: '#FFFFFF',
+  mastheadActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
-  heroDate: {
-    color: 'rgba(255, 255, 255, 0.8)',
-    marginTop: 2,
-  },
-  heroAvatarBtn: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.42)',
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+  avatarButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -1097,102 +883,85 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  heroHeadline: {
-    color: '#FFFFFF',
-    fontSize: 24,
-    lineHeight: 30,
+  dashboardIntro: {
+    paddingTop: 16,
+    paddingBottom: 18,
+    gap: 4,
   },
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  weatherCard: {
     gap: 10,
   },
-  heroSearchPill: {
-    flex: 1,
-    minHeight: 48,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.34)',
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  heroSearchInput: {
-    flex: 1,
-    color: '#FFFFFF',
-    paddingVertical: 8,
-  },
-  locationCircleBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  overlapSection: {
-    marginTop: -66,
-  },
-  weatherGlassCard: {
-    borderRadius: 24,
-    borderWidth: 1,
-    padding: 16,
-    gap: 14,
-    overflow: 'hidden',
-  },
-  weatherSplit: {
+  weatherHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
+    minHeight: 44,
   },
-  weatherLeft: {
+  weatherHeading: {
     flex: 1,
-    gap: 6,
+    gap: 3,
+  },
+  weatherLocation: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  weatherSplit: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 16,
+    borderRadius: 20,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  weatherReading: {
+    flex: 1,
+    gap: 3,
   },
   tempRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-  },
-  weatherTempNum: {
-    fontFamily: 'Inter_700Bold',
-    fontVariant: ['tabular-nums'],
-    fontSize: 34,
-    lineHeight: 38,
-  },
-  weatherSubRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: 5,
   },
-  weatherRight: {
+  weatherTempNum: {
+    flexShrink: 1,
+    fontSize: 40,
+    lineHeight: 46,
+  },
+  weatherStats: {
+    flex: 1,
     alignItems: 'flex-end',
-    gap: 6,
+    gap: 5,
   },
   weatherMetricLine: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
   },
   weatherStatNum: {
     fontVariant: ['tabular-nums'],
   },
-  sprayBadgePill: {
+  searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    marginTop: 2,
+    gap: 8,
+    marginBottom: 10,
   },
-  glowDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    flexShrink: 0,
+  fieldSearch: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  fieldSearchInput: {
+    flex: 1,
+    paddingVertical: 8,
   },
   bodySections: {
     marginTop: 20,
@@ -1200,33 +969,21 @@ const styles = StyleSheet.create({
   },
   cropPillsRow: {
     gap: 10,
-    paddingVertical: 2,
+    paddingBottom: 12,
   },
   cropPill: {
     minHeight: 44,
     borderWidth: 1,
-    paddingLeft: 6,
-    paddingRight: 14,
+    paddingHorizontal: 10,
     paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  allCropPill: {
-    paddingLeft: 8,
-    paddingRight: 16,
-  },
-  allCropIconCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   cropPillAvatar: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
   },
   sectionGap: {
     marginBottom: 10,
@@ -1306,7 +1063,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   metricCell: {
-    width: '48%',
+    flexBasis: '45%',
     flexGrow: 1,
   },
   shortcutsRow: {
@@ -1316,12 +1073,12 @@ const styles = StyleSheet.create({
   shortcutTile: {
     flex: 1,
     paddingHorizontal: 10,
-    paddingVertical: 14,
+    paddingVertical: 12,
   },
   shortcutInner: {
+    flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
+    gap: 7,
   },
   shortcutLabel: {
     textAlign: 'center',
@@ -1329,7 +1086,7 @@ const styles = StyleSheet.create({
   shortcutCircle: {
     width: 42,
     height: 42,
-    borderRadius: 21,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },

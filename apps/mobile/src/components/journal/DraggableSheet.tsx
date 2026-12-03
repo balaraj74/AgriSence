@@ -3,12 +3,14 @@ import {
   Modal,
   Pressable,
   StyleSheet,
+  useWindowDimensions,
   Text,
   View,
   type ViewStyle,
 } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
+  Easing,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
@@ -39,28 +41,30 @@ export function DraggableSheet({
   const { colors, borderRadius, motion, reducedMotion } = useTheme();
   const textStyle = useJournalTextStyle();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
 
-  const translateY = useSharedValue(360);
+  const translateY = useSharedValue(height);
   const scrimOpacity = useSharedValue(0);
 
+  const close = () => {
+    const duration = reducedMotion ? motion.duration.reduceFade : motion.duration.fast;
+    scrimOpacity.value = withTiming(0, { duration });
+    translateY.value = withTiming(height, { duration, easing: Easing.in(Easing.cubic) }, (finished) => {
+      if (finished) runOnJS(onClose)();
+    });
+  };
+
   const pan = Gesture.Pan()
-    .onUpdate((event) => {
-      if (event.translationY < 0) {
-        // Gentle upward rubber-banding
-        translateY.value = event.translationY * 0.18;
-      } else {
-        translateY.value = event.translationY;
-      }
+    .enabled(!reducedMotion)
+    .activeOffsetY([-8, 8])
+    .onUpdate(({ translationY }) => {
+      translateY.value = translationY < 0 ? translationY * 0.12 : translationY;
     })
-    .onEnd((event) => {
-      const shouldClose =
-        event.translationY > SHEET_DISMISS_DISTANCE || event.velocityY > 650;
-      if (shouldClose) {
+    .onEnd(({ translationY, velocityY }) => {
+      if (translationY > SHEET_DISMISS_DISTANCE || velocityY > 650) {
         scrimOpacity.value = withTiming(0, { duration: motion.duration.fast });
-        translateY.value = withTiming(420, { duration: motion.duration.fast }, (finished) => {
-          if (finished) {
-            runOnJS(onClose)();
-          }
+        translateY.value = withTiming(height, { duration: motion.duration.fast }, (finished) => {
+          if (finished) runOnJS(onClose)();
         });
       } else {
         translateY.value = withSpring(0, motion.spring);
@@ -77,12 +81,13 @@ export function DraggableSheet({
         translateY.value = withSpring(0, motion.spring);
       }
     } else {
-      translateY.value = 360;
+      translateY.value = height;
       scrimOpacity.value = 0;
     }
-  }, [motion.duration.base, motion.duration.reduceFade, motion.spring, reducedMotion, scrimOpacity, translateY, visible]);
+  }, [height, motion.duration.base, motion.duration.reduceFade, motion.spring, reducedMotion, scrimOpacity, translateY, visible]);
 
   const sheetAnim = useAnimatedStyle(() => ({
+    opacity: reducedMotion ? scrimOpacity.value : 1,
     transform: reducedMotion ? [] : [{ translateY: translateY.value }],
   }));
 
@@ -96,7 +101,7 @@ export function DraggableSheet({
       transparent
       animationType="none"
       statusBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={close}
     >
       <GestureHandlerRootView style={styles.root}>
         <Animated.View style={[styles.scrim, { backgroundColor: colors.scrim }, scrimAnim]}>
@@ -104,36 +109,42 @@ export function DraggableSheet({
             accessibilityRole="button"
             accessibilityLabel="Dismiss bottom sheet"
             style={StyleSheet.absoluteFill}
-            onPress={onClose}
+            onPress={close}
           />
         </Animated.View>
 
-        <GestureDetector gesture={pan}>
-          <Animated.View
-            style={[
-              styles.sheet,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                borderTopLeftRadius: borderRadius.card,
-                borderTopRightRadius: borderRadius.card,
-                paddingBottom: Math.max(insets.bottom, 20) + 8,
-              },
-              sheetAnim,
-              style,
-            ]}
-          >
-            <View style={styles.handleRow}>
-              <View style={[styles.handle, { backgroundColor: colors.border }]} />
+        <Animated.View
+          accessibilityViewIsModal
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              borderTopLeftRadius: borderRadius['3xl'],
+              borderTopRightRadius: borderRadius['3xl'],
+              paddingBottom: Math.max(insets.bottom, 12) + 8,
+              maxHeight: height - insets.top,
+            },
+            sheetAnim,
+            style,
+          ]}
+        >
+          <GestureDetector gesture={pan}>
+            <View style={styles.sheetHeader}>
+              {!reducedMotion ? (
+                <View style={styles.handleRow}>
+                  <View style={[styles.handle, { backgroundColor: colors.inkTertiary }]} />
+                </View>
+              ) : null}
+              {title ? (
+                <Text accessibilityRole="header" style={[textStyle('title2'), { color: colors.ink, marginBottom: 14 }]}>
+                  {title}
+                </Text>
+              ) : null}
             </View>
-            {title ? (
-              <Text style={[textStyle('title2'), { color: colors.ink, marginBottom: 14 }]}>
-                {title}
-              </Text>
-            ) : null}
-            {children}
-          </Animated.View>
-        </GestureDetector>
+          </GestureDetector>
+          {children}
+        </Animated.View>
       </GestureHandlerRootView>
     </Modal>
   );
@@ -151,6 +162,9 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingHorizontal: 20,
     paddingTop: 10,
+  },
+  sheetHeader: {
+    minHeight: 18,
   },
   handleRow: {
     alignItems: 'center',

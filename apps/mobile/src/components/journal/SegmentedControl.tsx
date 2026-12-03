@@ -11,7 +11,6 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withSpring,
-  withTiming,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../../theme';
@@ -44,9 +43,10 @@ export function SegmentedControl<T extends string>({
     options.findIndex((o) => o.value === value)
   );
   const innerPadding = 4;
+  const borderWidth = StyleSheet.hairlineWidth;
   const segmentWidth =
     containerWidth > 0 && options.length > 0
-      ? (containerWidth - innerPadding * 2) / options.length
+      ? (containerWidth - (innerPadding + borderWidth) * 2) / options.length
       : 0;
 
   const translateX = useSharedValue(0);
@@ -55,11 +55,11 @@ export function SegmentedControl<T extends string>({
     if (segmentWidth <= 0) return;
     const target = selectedIndex * segmentWidth;
     if (reducedMotion) {
-      translateX.value = withTiming(target, { duration: motion.duration.reduceFade });
+      translateX.value = target;
     } else {
       translateX.value = withSpring(target, motion.spring);
     }
-  }, [motion.duration.reduceFade, motion.spring, reducedMotion, segmentWidth, selectedIndex, translateX]);
+  }, [motion.spring, reducedMotion, segmentWidth, selectedIndex, translateX]);
 
   const indicatorStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],
@@ -78,7 +78,7 @@ export function SegmentedControl<T extends string>({
         {
           backgroundColor: colors.surfaceMuted,
           borderColor: colors.border,
-          borderRadius: borderRadius.pill,
+          borderRadius: borderRadius.input,
           padding: innerPadding,
         },
         style,
@@ -86,13 +86,14 @@ export function SegmentedControl<T extends string>({
     >
       {segmentWidth > 0 && (
         <Animated.View
+          pointerEvents="none"
           style={[
             styles.indicator,
             {
               width: segmentWidth,
               backgroundColor: colors.surface,
               borderColor: colors.border,
-              borderRadius: borderRadius.pill,
+              borderRadius: borderRadius.input,
             },
             indicatorStyle,
           ]}
@@ -117,9 +118,9 @@ export function SegmentedControl<T extends string>({
             <Text
               style={[
                 textStyle('label'),
-                { color: active ? colors.ink : colors.inkSecondary },
+                { color: active ? colors.ink : colors.inkSecondary, textAlign: 'center' },
               ]}
-              numberOfLines={1}
+              numberOfLines={2}
             >
               {opt.label}
             </Text>
@@ -134,7 +135,7 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     minHeight: 48,
     position: 'relative',
   },
@@ -143,7 +144,7 @@ const styles = StyleSheet.create({
     left: 4,
     top: 4,
     bottom: 4,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   segment: {
     flex: 1,

@@ -36,7 +36,7 @@ export function MetricCard({
   onPress,
   style,
 }: MetricCardProps) {
-  const { colors, borderRadius, isDark } = useTheme();
+  const { colors, borderRadius } = useTheme();
   const textStyle = useJournalTextStyle();
 
   const hasNumeric = typeof numericValue === 'number' && !Number.isNaN(numericValue);
@@ -68,12 +68,7 @@ export function MetricCard({
       ? colors.danger
       : colors.inkSecondary;
 
-  const deltaBg =
-    deltaTone === 'positive'
-      ? colors.primarySoft
-      : deltaTone === 'negative'
-      ? colors.surfaceMuted
-      : colors.surfaceMuted;
+  const deltaBg = deltaTone === 'positive' ? colors.primarySoft : colors.surfaceMuted;
 
   return (
     <JournalCard
@@ -95,8 +90,7 @@ export function MetricCard({
             style={[
               styles.miniIcon,
               {
-                backgroundColor: isDark ? colors.primarySoft : colors.primarySoft,
-                borderColor: isDark ? 'rgba(118, 189, 59, 0.36)' : 'rgba(31, 107, 59, 0.14)',
+                backgroundColor: colors.primarySoft,
               },
             ]}
           >
@@ -146,7 +140,7 @@ export function MetricCard({
         >
           {emptyHint}
         </Text>
-      ) : (
+      ) : delta || skiaPath ? (
         <View style={styles.bottomRow}>
           {delta ? (
             <View
@@ -182,7 +176,7 @@ export function MetricCard({
             </Canvas>
           ) : null}
         </View>
-      )}
+      ) : null}
       </View>
     </JournalCard>
   );
@@ -190,7 +184,7 @@ export function MetricCard({
 
 const styles = StyleSheet.create({
   cardFlex: {
-    minHeight: 150,
+    minHeight: 132,
   },
   innerFlex: {
     flex: 1,
@@ -205,8 +199,7 @@ const styles = StyleSheet.create({
   miniIcon: {
     width: 36,
     height: 36,
-    borderRadius: 18,
-    borderWidth: 1,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -219,7 +212,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 28,
+    minHeight: 24,
     gap: 8,
   },
   deltaChip: {

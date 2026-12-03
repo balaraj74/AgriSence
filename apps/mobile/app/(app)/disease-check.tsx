@@ -18,6 +18,7 @@ import { useTheme } from '../../src/theme';
 import { useAuth } from '../../src/hooks/useAuth';
 import { detectDisease, DiseaseOutput } from '../../src/services/ai';
 import { getDiagnosisHistory, addDiagnosisRecord } from '../../src/services/firestore';
+import { SegmentedControl, StaggerEntrance } from '../../src/components/journal';
 import { Header } from '../../src/components/ui/Header';
 import { Badge } from '../../src/components/ui/Badge';
 import { Button } from '../../src/components/ui/Button';
@@ -370,39 +371,16 @@ export default function DiseaseCheckScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
-      <Header title="Disease Check" subtitle="AI Diagnostic Plant Scanner" />
-
-      {/* Tabs */}
-      <View style={[styles.tabBar, { borderBottomColor: colors.border }]}>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === 'new' && { borderBottomColor: colors.primary }]}
-          onPress={() => setActiveTab('new')}
-          activeOpacity={0.7}
-        >
-          <Text
-            style={[
-              styles.tabLabel,
-              { color: activeTab === 'new' ? colors.primary : colors.mutedForeground, fontFamily: typography.fontFamily.sansSemiBold },
-            ]}
-          >
-            New Scan
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === 'history' && { borderBottomColor: colors.primary }]}
-          onPress={() => setActiveTab('history')}
-          activeOpacity={0.7}
-        >
-          <Text
-            style={[
-              styles.tabLabel,
-              { color: activeTab === 'history' ? colors.primary : colors.mutedForeground, fontFamily: typography.fontFamily.sansSemiBold },
-            ]}
-          >
-            History
-          </Text>
-        </TouchableOpacity>
-      </View>
+      <Header title="Crop diagnosis" />
+      <SegmentedControl
+        value={activeTab}
+        onChange={setActiveTab}
+        options={[
+          { value: 'new', label: 'New scan' },
+          { value: 'history', label: 'History' },
+        ]}
+        style={styles.scanTabs}
+      />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {activeTab === 'new' ? (
@@ -478,15 +456,17 @@ export default function DiseaseCheckScreen() {
 
             {/* Main Selection Area */}
             {!finalResult ? (
-              <View style={styles.setupContainer}>
+              <StaggerEntrance style={styles.setupContainer}>
                 {imageFiles.length === 0 ? (
                   <View style={[styles.dropzone, { borderColor: colors.border, backgroundColor: colors.card }]}>
-                    <Sprout size={48} color={colors.primary} style={{ marginBottom: spacing[2] }} />
+                    <View style={[styles.scanIcon, { backgroundColor: colors.primarySoft }]}>
+                      <Camera size={27} strokeWidth={1.75} color={colors.primary} />
+                    </View>
                     <Text style={[styles.dropzoneTitle, { color: colors.foreground, fontFamily: typography.fontFamily.sansSemiBold }]}>
-                      Capture or Select Images
+                      Add photos of the crop
                     </Text>
                     <Text style={[styles.dropzoneDesc, { color: colors.mutedForeground, fontFamily: typography.fontFamily.sans }]}>
-                      Take photos of affected plant leaves to run AI disease diagnostics. Support up to 5 images.
+                      Use up to five clear photos of affected leaves.
                     </Text>
 
                     <View style={styles.actionButtonRow}>
@@ -507,7 +487,7 @@ export default function DiseaseCheckScreen() {
                       >
                         <ImageIcon size={18} color={colors.foreground} />
                         <Text style={[styles.uploadActionText, { color: colors.foreground, fontFamily: typography.fontFamily.sansMedium }]}>
-                          Upload Gallery
+                          Choose photos
                         </Text>
                       </TouchableOpacity>
                     </View>
@@ -562,7 +542,7 @@ export default function DiseaseCheckScreen() {
                     />
                   </Card>
                 )}
-              </View>
+              </StaggerEntrance>
             ) : (
               /* Diagnosis Result Display */
               <View style={styles.resultContainer}>
@@ -950,19 +930,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  tabBar: {
-    flexDirection: 'row',
-    borderBottomWidth: 1,
-  },
-  tab: {
-    flex: 1,
-    paddingVertical: 14,
-    alignItems: 'center',
-    borderBottomWidth: 3,
-    borderBottomColor: 'transparent',
-  },
-  tabLabel: {
-    fontSize: 15,
+  scanTabs: {
+    marginHorizontal: 20,
+    marginTop: 12,
   },
   scrollContent: {
     flexGrow: 1,
@@ -1036,6 +1006,14 @@ const styles = StyleSheet.create({
   },
   setupContainer: {
     width: '100%',
+  },
+  scanIcon: {
+    width: 54,
+    height: 54,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
   },
   dropzone: {
     alignItems: 'center',

@@ -1,6 +1,6 @@
 {
   "name": "@agrisence/mobile",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
@@ -30,6 +30,7 @@
     "date-fns": "^3.6.0",
     "expo": "~52.0.0",
     "expo-av": "~15.0.0",
+    "expo-blur": "~14.0.3",
     "expo-camera": "~16.0.0",
     "expo-constants": "~17.0.0",
     "expo-file-system": "~18.0.0",

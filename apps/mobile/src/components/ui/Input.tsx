@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { TextInput as RNTextInput, StyleSheet, View, Text, type TextInputProps } from 'react-native';
 import { useTheme } from '../../theme';
 
@@ -7,9 +7,10 @@ interface InputProps extends TextInputProps {
   error?: string;
 }
 
-export function Input({ label, error, style, ...props }: InputProps) {
+export function Input({ label, error, style, onFocus, onBlur, ...props }: InputProps) {
   const { colors, borderRadius, typography, spacing } = useTheme();
 
+  const [focused, setFocused] = useState(false);
   return (
     <View style={styles.container}>
       {label && (
@@ -32,8 +33,8 @@ export function Input({ label, error, style, ...props }: InputProps) {
           styles.input,
           {
             color: colors.foreground,
-            backgroundColor: colors.input,
-            borderColor: error ? colors.destructive : colors.border,
+            backgroundColor: colors.surface,
+            borderColor: error ? colors.destructive : focused ? colors.primary : colors.border,
             borderRadius: borderRadius.md,
             paddingHorizontal: spacing[4],
             paddingVertical: spacing[3],
@@ -43,6 +44,16 @@ export function Input({ label, error, style, ...props }: InputProps) {
           style,
         ]}
         placeholderTextColor={colors.mutedForeground}
+        selectionColor={colors.primary}
+        accessibilityLabel={label}
+        onFocus={(event) => {
+          setFocused(true);
+          onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          setFocused(false);
+          onBlur?.(event);
+        }}
         {...props}
       />
       {error && (

@@ -14,7 +14,8 @@ export { MetricCard } from './MetricCard';
 export { SectionHeader } from './SectionHeader';
 export { Chip } from './Chip';
 export { SegmentedControl, type SegmentedOption } from './SegmentedControl';
-export { BottomTabBar } from './BottomTabBar';
+export { FarmBackdrop } from './FarmBackdrop';
+export { BottomTabBar, useDockContentInset } from './BottomTabBar';
 export { EmptyState } from './EmptyState';
 export {
   SkeletonBox,

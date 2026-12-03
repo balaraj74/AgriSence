@@ -21,6 +21,7 @@ interface AppHeaderProps {
   rightAction?: React.ReactNode;
   scrollY?: SharedValue<number>;
   style?: ViewStyle;
+  insetTop?: boolean;
 }
 
 export function AppHeader({
@@ -30,40 +31,23 @@ export function AppHeader({
   rightAction,
   scrollY,
   style,
+  insetTop = true,
 }: AppHeaderProps) {
-  const { colors, isDark, spacing, reducedMotion } = useTheme();
+  const { colors, spacing } = useTheme();
   const { t } = useI18n();
   const textStyle = useJournalTextStyle();
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
-  const titleStyle = useAnimatedStyle(() => {
-    if (!scrollY || reducedMotion) {
-      return { transform: [{ scale: 1 }] };
-    }
-    const scale = interpolate(scrollY.value, [0, 56], [1, 18 / 26], Extrapolation.CLAMP);
-    return {
-      transform: [{ scale }],
-    };
-  });
-
-  const subtitleStyle = useAnimatedStyle(() => {
-    if (!scrollY || reducedMotion) {
-      return { opacity: 1 };
-    }
-    const opacity = interpolate(scrollY.value, [0, 32], [1, 0], Extrapolation.CLAMP);
-    return { opacity };
-  });
-
   const hairlineStyle = useAnimatedStyle(() => {
     if (!scrollY) {
-      return { opacity: 0 };
+      return { opacity: 1 };
     }
     const opacity = interpolate(scrollY.value, [8, 40], [0, 1], Extrapolation.CLAMP);
     return { opacity };
   });
 
-  const baseTitle = textStyle('title1');
+  const baseTitle = textStyle(showBack || !insetTop ? 'title2' : 'title1');
   const baseSubtitle = textStyle('caption');
 
   return (
@@ -71,7 +55,7 @@ export function AppHeader({
       style={[
         styles.container,
         {
-          paddingTop: insets.top + spacing[2],
+          paddingTop: (insetTop ? insets.top : 0) + spacing[3],
           paddingHorizontal: spacing.screenPadding,
           backgroundColor: colors.background,
         },
@@ -82,7 +66,7 @@ export function AppHeader({
         {showBack && (
           <IconButton
             accessibilityLabel={t('common.back')}
-            onPress={() => router.back()}
+            onPress={() => router.canGoBack() ? router.back() : router.replace('/(app)/(tabs)')}
             icon={<ArrowLeft size={20} strokeWidth={1.75} color={colors.ink} />}
             style={styles.backBtn}
           />
@@ -90,14 +74,14 @@ export function AppHeader({
         <View style={styles.titleBlock}>
           <Animated.Text
             accessibilityRole="header"
-            style={[baseTitle, { color: colors.ink, transformOrigin: 'left center' }, titleStyle]}
+            style={[baseTitle, { color: colors.ink }]}
             numberOfLines={2}
           >
             {title}
           </Animated.Text>
           {subtitle ? (
             <Animated.Text
-              style={[baseSubtitle, { color: colors.inkSecondary, marginTop: 2 }, subtitleStyle]}
+              style={[baseSubtitle, { color: colors.inkSecondary, marginTop: 2 }]}
               numberOfLines={2}
             >
               {subtitle}
@@ -110,7 +94,7 @@ export function AppHeader({
         pointerEvents="none"
         style={[
           styles.hairline,
-          { backgroundColor: isDark ? colors.border : colors.border },
+          { backgroundColor: colors.border },
           hairlineStyle,
         ]}
       />
@@ -146,6 +130,6 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    height: 1,
+    height: StyleSheet.hairlineWidth,
   },
 });

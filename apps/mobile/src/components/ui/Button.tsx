@@ -110,6 +110,8 @@ export function Button({
         },
         style,
       ]}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: disabled || isLoading, busy: isLoading }}
       disabled={disabled || isLoading}
       activeOpacity={0.8}
       {...props}
@@ -117,7 +119,7 @@ export function Button({
       {isLoading ? (
         <ActivityIndicator
           size="small"
-          color={variant === 'default' || variant === 'destructive' || variant === 'primary' ? '#ffffff' : colors.foreground}
+          color={vStyle.text}
         />
       ) : (
         <View style={styles.contentContainer}>

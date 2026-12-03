@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
@@ -15,9 +16,7 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
 } from 'react-native-reanimated';
-import LinearGradient from 'react-native-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as Haptics from 'expo-haptics';
@@ -49,6 +48,8 @@ import { useAuthStore } from '../../../src/store/auth.store';
 import { queryClient } from '../../_layout';
 import {
   AppHeader,
+  FarmBackdrop,
+  useDockContentInset,
   AppLogo,
   DraggableSheet,
   IconButton,
@@ -105,18 +106,17 @@ export default function ProfileScreen() {
     setAppearanceMode,
     colors,
     borderRadius,
-    elevation,
-    isDark,
   } = useTheme();
   const { locale, setLocale, t } = useI18n();
   const textStyle = useJournalTextStyle();
-  const insets = useSafeAreaInsets();
+  const dockInset = useDockContentInset();
   const scrollY = useSharedValue(0);
 
   const onScroll = useAnimatedScrollHandler((event) => {
     scrollY.value = event.contentOffset.y;
   });
 
+  const [profileTab, setProfileTab] = useState<'profile' | 'settings'>('profile');
   const [signingOut, setSigningOut] = useState(false);
   const [activeModal, setActiveModal] = useState<ProfileModalType>(null);
 
@@ -264,27 +264,10 @@ export default function ProfileScreen() {
       ? t('profile.support')
       : undefined;
 
-  const glassBg = isDark ? 'rgba(19, 43, 29, 0.78)' : 'rgba(255, 255, 255, 0.82)';
-  const glassBorder = isDark
-    ? 'rgba(255, 255, 255, 0.14)'
-    : 'rgba(220, 214, 198, 0.92)';
-  const glassSheen = isDark
-    ? ['rgba(255, 255, 255, 0.08)', 'rgba(255, 255, 255, 0.01)']
-    : ['rgba(255, 255, 255, 0.95)', 'rgba(246, 245, 240, 0.55)'];
-
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <LinearGradient
-        pointerEvents="none"
-        colors={
-          isDark
-            ? ['rgba(30, 74, 48, 0.55)', 'rgba(10, 31, 19, 0)']
-            : ['rgba(31, 107, 59, 0.08)', 'rgba(246, 245, 240, 0)']
-        }
-        style={styles.ambientGlow}
-      />
-
-      <AppHeader title={t('profile.title')} scrollY={scrollY} />
+      <FarmBackdrop />
+      <AppHeader style={styles.header} title={t('profile.title')} scrollY={scrollY} />
 
       <Animated.ScrollView
         onScroll={onScroll}
@@ -292,29 +275,31 @@ export default function ProfileScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: Math.max(insets.bottom, 24) + 32 },
+          { paddingBottom: dockInset },
         ]}
       >
+        <SegmentedControl
+          value={profileTab}
+          onChange={setProfileTab}
+          options={[
+            { value: 'profile', label: t('profile.title') },
+            { value: 'settings', label: t('profile.settingsTab') },
+          ]}
+        />
+        {profileTab === 'profile' && (
+        <>
         {/* Profile Identity Header Card */}
         <StaggerEntrance index={0}>
           <View
             style={[
               styles.heroCard,
               {
-                backgroundColor: glassBg,
-                borderColor: glassBorder,
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
                 borderRadius: borderRadius.card,
-                ...(isDark ? {} : elevation.card),
               },
             ]}
           >
-            <LinearGradient
-              pointerEvents="none"
-              colors={glassSheen}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
             <View style={styles.heroTop}>
               <View
                 style={[
@@ -380,7 +365,7 @@ export default function ProfileScreen() {
                     numberOfLines={1}
                     style={[
                       textStyle('caption'),
-                      { color: colors.primary, fontWeight: '600', flexShrink: 0 },
+                      { color: colors.primary, flexShrink: 1 },
                     ]}
                   >
                     {t('profile.activeSeason', { season: seasonLabel })}
@@ -434,9 +419,8 @@ export default function ProfileScreen() {
               <View style={styles.statCell}>
                 <Text
                   style={[
-                    textStyle('title2'),
-                    styles.statNumeral,
-                    { color: colors.ink },
+                    textStyle('bodyStrong'),
+                    { color: colors.ink, textAlign: 'center' },
                   ]}
                   numberOfLines={1}
                 >
@@ -453,6 +437,10 @@ export default function ProfileScreen() {
           </View>
         </StaggerEntrance>
 
+        </>
+        )}
+        {profileTab === 'settings' && (
+        <>
         {/* Preferences Section */}
         <StaggerEntrance index={1} style={styles.sectionBlock}>
           <SectionHeader title={t('profile.groupPreferences')} />
@@ -461,20 +449,12 @@ export default function ProfileScreen() {
             style={[
               styles.prefsCard,
               {
-                backgroundColor: glassBg,
-                borderColor: glassBorder,
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
                 borderRadius: borderRadius.card,
-                ...(isDark ? {} : elevation.card),
               },
             ]}
           >
-            <LinearGradient
-              pointerEvents="none"
-              colors={glassSheen}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
             <View style={styles.prefGroup}>
               <View style={styles.prefHeader}>
                 <Sun size={18} strokeWidth={1.75} color={colors.primary} />
@@ -578,20 +558,12 @@ export default function ProfileScreen() {
             style={[
               styles.aboutCard,
               {
-                backgroundColor: glassBg,
-                borderColor: glassBorder,
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
                 borderRadius: borderRadius.card,
-                ...(isDark ? {} : elevation.card),
               },
             ]}
           >
-            <LinearGradient
-              pointerEvents="none"
-              colors={glassSheen}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
             <View style={styles.aboutHeader}>
               <AppLogo size={44} />
               <View style={styles.aboutMeta}>
@@ -599,7 +571,7 @@ export default function ProfileScreen() {
                   {t('profile.aboutTitle')}
                 </Text>
                 <Text style={[textStyle('caption'), { color: colors.inkSecondary }]}>
-                  {t('profile.aboutDev')} • v1.0.0
+                  {t('profile.aboutDev')} • v{Constants.expoConfig?.version ?? '1.0.2'}
                 </Text>
               </View>
             </View>
@@ -656,6 +628,8 @@ export default function ProfileScreen() {
             </Text>
           </Pressable>
         </StaggerEntrance>
+        </>
+        )}
       </Animated.ScrollView>
 
       {/* Bottom Sheets */}
@@ -848,15 +822,9 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
+  header: { backgroundColor: 'transparent' },
   screen: {
     flex: 1,
-  },
-  ambientGlow: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 240,
   },
   content: {
     paddingHorizontal: 20,
@@ -901,6 +869,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
+    maxWidth: '100%',
     gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 4,

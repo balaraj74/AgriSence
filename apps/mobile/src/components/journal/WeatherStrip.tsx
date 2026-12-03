@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import {
@@ -57,55 +58,47 @@ interface DayPillProps {
   inverted?: boolean;
 }
 
-export function DayPill({ day, active, onPress, inverted = true }: DayPillProps) {
-  const { colors, borderRadius, isDark } = useTheme();
+export function DayPill({ day, active, onPress, inverted = false }: DayPillProps) {
+  const { colors, borderRadius, motion, reducedMotion } = useTheme();
   const textStyle = useJournalTextStyle();
+  const selection = useSharedValue(active ? 1 : 0);
+  const textColor = active ? colors.primary : inverted ? '#F5F5EE' : colors.inkSecondary;
 
-  const activeInvertedBg = isDark ? colors.primary : colors.accent;
-  const activeInvertedText = isDark ? colors.onPrimary : colors.onAccent;
+  useEffect(() => {
+    selection.value = withTiming(active ? 1 : 0, {
+      duration: reducedMotion ? 0 : motion.duration.fast,
+    });
+  }, [active, motion.duration.fast, reducedMotion, selection]);
 
-  const textColor = inverted
-    ? active
-      ? activeInvertedText
-      : '#F6F5F0'
-    : active
-    ? colors.onAccent
-    : colors.ink;
-
-  const bgColor = inverted
-    ? active
-      ? activeInvertedBg
-      : 'rgba(255, 255, 255, 0.14)'
-    : active
-    ? colors.accent
-    : 'rgba(239, 236, 227, 0.85)';
-
-  const borderColor = inverted
-    ? active
-      ? activeInvertedBg
-      : 'rgba(255, 255, 255, 0.22)'
-    : active
-    ? colors.accent
-    : colors.border;
+  const highlight = useAnimatedStyle(() => ({ opacity: selection.value }));
 
   return (
     <Pressable
       onPress={() => {
+        if (active) return;
         Haptics.selectionAsync().catch(() => {});
         onPress();
       }}
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
       accessibilityLabel={`${day.day} ${day.temp !== null ? `${day.temp} degrees` : ''}`}
-      style={[
+      style={({ pressed }) => [
         styles.dayPill,
         {
-          backgroundColor: bgColor,
-          borderColor,
           borderRadius: borderRadius.tile,
+          backgroundColor: inverted ? 'rgba(255,255,255,0.08)' : colors.surfaceMuted,
+          opacity: pressed ? 0.72 : 1,
         },
       ]}
     >
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.selection,
+          { backgroundColor: colors.primarySoft, borderColor: colors.primary, borderRadius: borderRadius.tile },
+          highlight,
+        ]}
+      />
       <Text
         style={[textStyle('caption'), { color: textColor }]}
         numberOfLines={1}
@@ -122,24 +115,6 @@ export function DayPill({ day, active, onPress, inverted = true }: DayPillProps)
       >
         {day.temp !== null ? `${day.temp}°` : '--'}
       </Text>
-      {day.isToday ? (
-        <View
-          style={[
-            styles.todayDot,
-            {
-              backgroundColor: active
-                ? inverted
-                  ? isDark
-                    ? colors.onPrimary
-                    : '#FFFFFF'
-                  : '#FFFFFF'
-                : textColor,
-            },
-          ]}
-        />
-      ) : (
-        <View style={styles.todayDotSpacer} />
-      )}
     </Pressable>
   );
 }
@@ -156,7 +131,7 @@ export function WeatherStrip({
   days,
   selectedId,
   onSelect,
-  inverted = true,
+  inverted = false,
   style,
 }: WeatherStripProps) {
   return (
@@ -226,21 +201,15 @@ const styles = StyleSheet.create({
   dayPill: {
     flex: 1,
     minWidth: 0,
-    minHeight: 74,
+    minHeight: 70,
     paddingHorizontal: 4,
     paddingVertical: 8,
-    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  todayDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-  },
-  todayDotSpacer: {
-    width: 4,
-    height: 4,
+  selection: {
+    ...StyleSheet.absoluteFillObject,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   wheatCorner: {
     position: 'absolute',

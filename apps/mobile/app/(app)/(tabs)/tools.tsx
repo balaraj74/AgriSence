@@ -1,5 +1,5 @@
 import React from 'react';
-import { ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ImageBackground, StyleSheet, Text, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import Animated, {
   useAnimatedScrollHandler,
@@ -26,6 +26,8 @@ import { useTheme } from '../../../src/theme';
 import { useI18n } from '../../../src/i18n';
 import {
   AppHeader,
+  FarmBackdrop,
+  useDockContentInset,
   JournalCard,
   SectionHeader,
   StaggerEntrance,
@@ -58,6 +60,7 @@ export default function ToolsHubScreen() {
   const { colors, isDark, spacing, borderRadius } = useTheme();
   const { t } = useI18n();
   const textStyle = useJournalTextStyle();
+  const dockInset = useDockContentInset();
   const scrollY = useSharedValue(0);
 
   const onScroll = useAnimatedScrollHandler((event) => {
@@ -138,7 +141,7 @@ export default function ToolsHubScreen() {
   const renderToolItem = (item: ToolItem) => (
     <JournalCard
       key={item.href}
-      variant="feature"
+      style={styles.toolRow}
       title={item.title}
       description={item.desc}
       icon={item.icon}
@@ -152,7 +155,7 @@ export default function ToolsHubScreen() {
               {
                 backgroundColor: colors.surfaceMuted,
                 borderColor: colors.border,
-                borderRadius: borderRadius.pill,
+                borderRadius: borderRadius.tile,
               },
             ]}
           >
@@ -168,21 +171,14 @@ export default function ToolsHubScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <LinearGradient
-        pointerEvents="none"
-        colors={
-          isDark
-            ? ['rgba(30, 74, 48, 0.55)', 'rgba(10, 31, 19, 0)']
-            : ['rgba(31, 107, 59, 0.08)', 'rgba(246, 245, 240, 0)']
-        }
-        style={styles.ambientGlow}
-      />
+      <FarmBackdrop />
 
       {isFocused && (
         <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor="transparent" translucent />
       )}
 
       <AppHeader
+        style={styles.header}
         title={t('tools.title')}
         subtitle={t('tools.subtitle')}
         scrollY={scrollY}
@@ -194,16 +190,16 @@ export default function ToolsHubScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.content,
-          { paddingHorizontal: spacing.screenPadding },
+          { paddingHorizontal: spacing.screenPadding, paddingBottom: dockInset },
         ]}
       >
         {/* Diagnose Section — Hero Crop Diagnosis + Medicinal Plants */}
         <StaggerEntrance index={0} style={styles.section}>
           <SectionHeader title={t('tools.sectionDiagnose')} />
 
-          <Pressable
+          <JournalCard
+            style={styles.heroTapTarget}
             onPress={() => router.push('/(app)/disease-check')}
-            accessibilityRole="button"
             accessibilityLabel={t('tools.cropDiagnosisTitle')}
           >
             <ImageBackground
@@ -226,7 +222,7 @@ export default function ToolsHubScreen() {
               />
               <View style={styles.heroHeaderRow}>
                 <View style={styles.heroIconBox}>
-                  <ScanLine size={24} strokeWidth={1.75} color="#76BD3B" />
+                  <ScanLine size={24} strokeWidth={1.75} color="#AED594" />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={[textStyle('title2'), { color: '#FFFFFF' }]}>
@@ -246,7 +242,7 @@ export default function ToolsHubScreen() {
                 style={[
                   styles.heroCtaBtn,
                   {
-                    backgroundColor: isDark ? colors.primary : '#FFFFFF',
+                    backgroundColor: '#EEF4E8',
                     borderRadius: borderRadius.pill,
                   },
                 ]}
@@ -254,33 +250,54 @@ export default function ToolsHubScreen() {
                 <Camera
                   size={18}
                   strokeWidth={2}
-                  color={isDark ? colors.onPrimary : colors.primary}
+                  color="#245D40"
                 />
                 <Text
                   style={[
                     textStyle('bodyStrong'),
-                    { color: isDark ? colors.onPrimary : colors.primary },
+                    { color: '#245D40' },
                   ]}
                 >
                   {t('tools.cropDiagnosisAction')}
                 </Text>
               </View>
             </ImageBackground>
-          </Pressable>
+          </JournalCard>
 
-          <View style={styles.listGap}>{diagnoseTools.map(renderToolItem)}</View>
+          <View style={[styles.toolGroup, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: borderRadius.card }]}>
+            {diagnoseTools.map((item, index) => (
+              <React.Fragment key={item.href}>
+                {index > 0 ? <View style={[styles.divider, { backgroundColor: colors.border }]} /> : null}
+                {renderToolItem(item)}
+              </React.Fragment>
+            ))}
+          </View>
         </StaggerEntrance>
 
         {/* Monitor Section */}
         <StaggerEntrance index={1} style={styles.section}>
           <SectionHeader title={t('tools.sectionMonitor')} />
-          <View style={styles.listGap}>{monitorTools.map(renderToolItem)}</View>
+          <View style={[styles.toolGroup, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: borderRadius.card }]}>
+            {monitorTools.map((item, index) => (
+              <React.Fragment key={item.href}>
+                {index > 0 ? <View style={[styles.divider, { backgroundColor: colors.border }]} /> : null}
+                {renderToolItem(item)}
+              </React.Fragment>
+            ))}
+          </View>
         </StaggerEntrance>
 
         {/* Plan and Finance Section */}
         <StaggerEntrance index={2} style={styles.section}>
           <SectionHeader title={t('tools.sectionPlanFinance')} />
-          <View style={styles.listGap}>{planFinanceTools.map(renderToolItem)}</View>
+          <View style={[styles.toolGroup, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: borderRadius.card }]}>
+            {planFinanceTools.map((item, index) => (
+              <React.Fragment key={item.href}>
+                {index > 0 ? <View style={[styles.divider, { backgroundColor: colors.border }]} /> : null}
+                {renderToolItem(item)}
+              </React.Fragment>
+            ))}
+          </View>
         </StaggerEntrance>
       </Animated.ScrollView>
     </View>
@@ -288,26 +305,33 @@ export default function ToolsHubScreen() {
 }
 
 const styles = StyleSheet.create({
+  header: { backgroundColor: 'transparent' },
   screen: {
     flex: 1,
   },
-  ambientGlow: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 240,
-  },
   content: {
     paddingTop: 12,
-    paddingBottom: 32,
     gap: 24,
   },
   section: {
     gap: 12,
   },
-  listGap: {
-    gap: 10,
+  toolGroup: {
+    overflow: 'hidden',
+    borderWidth: 1,
+  },
+  toolRow: {
+    borderRadius: 0,
+    borderWidth: 0,
+    paddingVertical: 12,
+  },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 72,
+  },
+  heroTapTarget: {
+    padding: 0,
+    borderWidth: 0,
   },
   heroCard: {
     padding: 20,
@@ -323,7 +347,7 @@ const styles = StyleSheet.create({
   heroIconBox: {
     width: 48,
     height: 48,
-    borderRadius: 24,
+    borderRadius: 12,
     backgroundColor: 'rgba(118, 189, 59, 0.2)',
     borderWidth: 1,
     borderColor: 'rgba(118, 189, 59, 0.45)',
@@ -335,9 +359,9 @@ const styles = StyleSheet.create({
     minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    alignSelf: 'flex-start',
     gap: 8,
-    paddingHorizontal: 20,
+    paddingHorizontal: 14,
   },
   tagBadge: {
     borderWidth: 1,

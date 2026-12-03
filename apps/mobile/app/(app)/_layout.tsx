@@ -156,8 +156,8 @@ export default function AppLayout() {
         headerShown: false,
         gestureEnabled: true,
         fullScreenGestureEnabled: true,
-        animation: reducedMotion ? 'fade' : 'slide_from_right',
-        animationDuration: reducedMotion ? 120 : 240,
+        animation: reducedMotion ? 'none' : 'slide_from_right',
+        animationDuration: 220,
         contentStyle: {
           backgroundColor: colors.background,
         },
@@ -187,7 +187,7 @@ export default function AppLayout() {
         name="design-system"
         options={{
           presentation: 'modal',
-          animation: reducedMotion ? 'fade' : 'slide_from_bottom',
+          animation: reducedMotion ? 'none' : 'slide_from_bottom',
           headerShown: false,
         }}
       />

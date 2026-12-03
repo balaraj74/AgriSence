@@ -1,7 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
   Alert,
-  Image,
   ImageBackground,
   KeyboardAvoidingView,
   Modal,
@@ -20,7 +19,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import {
   ArrowRight,
-  ChevronRight,
   Eye,
   EyeOff,
   Sprout,
@@ -31,6 +29,7 @@ import {
   DraggableSheet,
   PrimaryButton,
   SecondaryButton,
+  StaggerEntrance,
   useJournalTextStyle,
 } from '../../src/components/journal';
 import {
@@ -43,7 +42,6 @@ import {
 
 const TRACTOR_HERO = require('../../assets/images/photos/onboarding-tractor.jpg');
 const DRONE_DARK_HERO = require('../../assets/images/photos/onboarding-drone-dark.jpg');
-const FIELD_PILL_THUMB = require('../../assets/images/photos/field-aerial-green.jpg');
 
 export default function AuthScreen() {
   const router = useRouter();
@@ -154,175 +152,60 @@ export default function AuthScreen() {
   };
 
   return (
-    <View style={styles.root}>
-      <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor="transparent" translucent />
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
+      <StatusBar style="light" backgroundColor="transparent" translucent />
 
       <ImageBackground
         source={isDark ? DRONE_DARK_HERO : TRACTOR_HERO}
         style={styles.heroBg}
         resizeMode="cover"
       >
-        {isDark ? (
-          <LinearGradient
-            colors={['rgba(10, 31, 19, 0.55)', 'rgba(10, 31, 19, 0.12)', 'rgba(10, 31, 19, 0.94)']}
-            locations={[0, 0.45, 0.92]}
-            style={StyleSheet.absoluteFill}
-          />
-        ) : (
-          <LinearGradient
-            colors={['rgba(246, 245, 240, 0.96)', 'rgba(246, 245, 240, 0.82)', 'rgba(18, 32, 23, 0.05)', 'rgba(12, 22, 16, 0.65)']}
-            locations={[0, 0.3, 0.62, 1]}
-            style={StyleSheet.absoluteFill}
-          />
-        )}
-
-        <View
-          style={[
+        <LinearGradient
+          colors={['rgba(12,22,16,0.74)', 'rgba(12,22,16,0.10)', 'rgba(12,22,16,0.66)', '#101A14']}
+          locations={[0, 0.39, 0.65, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+        <ScrollView
+          bounces={false}
+          contentContainerStyle={[
             styles.overlayContent,
             {
-              paddingTop: Math.max(insets.top, 20) + 12,
-              paddingBottom: Math.max(insets.bottom, 20) + 12,
+              paddingTop: insets.top + 18,
+              paddingBottom: Math.max(insets.bottom, 16) + 12,
             },
           ]}
         >
-          {/* Top Copy Block (Light Mode sits cleanly at top; Dark Mode pushes headline lower) */}
-          {!isDark ? (
-            <View style={styles.lightTopBlock}>
-              <AppLogo size={46} />
+          <View style={styles.brandRow}>
+            <AppLogo size={38} />
+            <Text style={[textStyle('bodyStrong'), styles.lightText]}>AgriSence</Text>
+          </View>
 
-              <View style={styles.headlineGroup}>
-                <Text
-                  style={[
-                    textStyle('display'),
-                    styles.heroTitleLight,
-                    { color: colors.ink },
-                  ]}
-                >
-                  <Text style={{ color: colors.primary }}>Smart </Text>
-                  Solutions
-                </Text>
-
-                <View style={styles.inlinePillRow}>
-                  <Image source={FIELD_PILL_THUMB} style={styles.inlineFieldPill} />
-                  <Text
-                    style={[
-                      textStyle('display'),
-                      styles.heroTitleLight,
-                      { color: colors.ink },
-                    ]}
-                  >
-                    Modern{' '}
-                    <Text style={{ color: colors.primary }}>Farmers</Text>
-                  </Text>
-                </View>
-              </View>
-
-              <Text style={[textStyle('body'), { color: colors.inkSecondary, maxWidth: 310 }]}>
-                Live weather advisories, crop scanning, and market prices in one calm workspace.
+          <StaggerEntrance style={styles.bottomDock}>
+            <View style={styles.headline}>
+              <Text accessibilityRole="header" style={[textStyle('display'), styles.lightText]}>
+                Your farm at a glance
+              </Text>
+              <Text style={[textStyle('body'), styles.heroDescription]}>
+                Check the forecast, scan crop problems, and keep your field records together.
               </Text>
             </View>
-          ) : (
-            <View style={styles.darkTopPillWrap}>
-              <View style={styles.darkFloatingBadge}>
-                <AppLogo size={26} />
-                <View>
-                  <Text style={[textStyle('label'), { color: '#F2F7F3' }]}>
-                    AgriSence Field Ready
-                  </Text>
-                  <Text style={[textStyle('caption'), { color: '#A8C0B0' }]}>
-                    Weather • Crops • Disease Scan
-                  </Text>
-                </View>
-              </View>
-            </View>
-          )}
-
-          {/* Bottom CTA Dock */}
-          <View style={styles.bottomDock}>
-            {isDark ? (
-              <View style={styles.darkHeadlineWrap}>
-                <Text style={[textStyle('display'), styles.heroTitleDark]}>
-                  Your farm elevated to the{' '}
-                  <Text style={{ color: colors.primary }}>next level</Text>
-                </Text>
-                <Text style={[textStyle('body'), { color: '#A8C0B0' }]}>
-                  Precision tools built for field scouting, crop records, and instant advice.
-                </Text>
-              </View>
-            ) : null}
-
-            <Pressable
+            <PrimaryButton
+              label="Create an account"
               onPress={() => openAuthDrawer(false)}
-              accessibilityRole="button"
-              accessibilityLabel="Get started"
-              style={({ pressed }) => [
-                styles.ctaCapsule,
-                isDark
-                  ? {
-                      backgroundColor: pressed ? colors.primaryPressed : colors.primary,
-                      borderColor: 'rgba(255,255,255,0.2)',
-                    }
-                  : {
-                      backgroundColor: pressed
-                        ? 'rgba(18, 32, 23, 0.88)'
-                        : 'rgba(18, 32, 23, 0.72)',
-                      borderColor: 'rgba(255,255,255,0.28)',
-                    },
-              ]}
-            >
-              {!isDark ? (
-                <View style={styles.ctaCircleLight}>
-                  <ArrowRight size={20} strokeWidth={2} color="#122017" />
-                </View>
-              ) : (
-                <View style={styles.ctaSpacer} />
-              )}
-
-              <Text
-                style={[
-                  textStyle('bodyStrong'),
-                  { color: isDark ? colors.onPrimary : '#FFFFFF', flex: 1, textAlign: 'center' },
-                ]}
-              >
-                Get Started
-              </Text>
-
-              <View style={styles.chevronsWrap}>
-                <ChevronRight
-                  size={16}
-                  strokeWidth={2}
-                  color={isDark ? colors.onPrimary : 'rgba(255,255,255,0.55)'}
-                />
-                <ChevronRight
-                  size={16}
-                  strokeWidth={2}
-                  color={isDark ? colors.onPrimary : 'rgba(255,255,255,0.85)'}
-                  style={styles.overlapChevron}
-                />
-                <ChevronRight
-                  size={16}
-                  strokeWidth={2}
-                  color={isDark ? colors.onPrimary : '#FFFFFF'}
-                  style={styles.overlapChevron}
-                />
-              </View>
-            </Pressable>
-
+              icon={<ArrowRight size={18} strokeWidth={2} color={colors.onPrimary} />}
+            />
             <Pressable
               onPress={() => openAuthDrawer(true)}
               accessibilityRole="button"
-              accessibilityLabel="Sign in to existing account"
-              style={styles.signInLinkBtn}
+              accessibilityLabel="Sign in"
+              style={({ pressed }) => [styles.signInLinkBtn, pressed && { opacity: 0.72 }]}
             >
-              <Text style={[textStyle('label'), { color: '#FFFFFF' }]}>
-                Already have an account?{' '}
-                <Text style={{ color: isDark ? colors.primary : '#FDECD8', textDecorationLine: 'underline' }}>
-                  Sign in
-                </Text>
+              <Text style={[textStyle('label'), styles.lightText]}>
+                Already have an account? <Text style={styles.signInLink}>Sign in</Text>
               </Text>
             </Pressable>
-          </View>
-        </View>
+          </StaggerEntrance>
+        </ScrollView>
       </ImageBackground>
 
       {/* Authentication Sheet */}
@@ -552,91 +435,37 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   overlayContent: {
-    flex: 1,
-    paddingHorizontal: 22,
+    flexGrow: 1,
+    paddingHorizontal: 24,
     justifyContent: 'space-between',
+    gap: 36,
   },
-  lightTopBlock: {
-    gap: 14,
-  },
-  headlineGroup: {
-    gap: 2,
-    marginTop: 4,
-  },
-  heroTitleLight: {
-    fontSize: 32,
-    lineHeight: 38,
-    letterSpacing: -0.6,
-  },
-  inlinePillRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  inlineFieldPill: {
-    width: 60,
-    height: 32,
-    borderRadius: 16,
-  },
-  darkTopPillWrap: {
-    alignItems: 'center',
-  },
-  darkFloatingBadge: {
+  brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 999,
-    borderWidth: 1,
-    backgroundColor: 'rgba(19, 43, 29, 0.78)',
-    borderColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  lightText: {
+    color: '#F5F5EE',
   },
   bottomDock: {
-    gap: 14,
+    gap: 8,
   },
-  darkHeadlineWrap: {
+  headline: {
     gap: 10,
-    marginBottom: 4,
+    marginBottom: 16,
   },
-  heroTitleDark: {
-    fontSize: 36,
-    lineHeight: 42,
-    color: '#FFFFFF',
-    letterSpacing: -0.6,
-  },
-  ctaCapsule: {
-    minHeight: 58,
-    borderRadius: 999,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingRight: 18,
-  },
-  ctaCircleLight: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ctaSpacer: {
-    width: 28,
-  },
-  chevronsWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  overlapChevron: {
-    marginLeft: -7,
+  heroDescription: {
+    color: '#DCE7DB',
+    maxWidth: 360,
   },
   signInLinkBtn: {
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  signInLink: {
+    textDecorationLine: 'underline',
   },
   formStack: {
     gap: 14,

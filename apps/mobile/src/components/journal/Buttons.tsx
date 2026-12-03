@@ -7,14 +7,10 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../../theme';
+import { usePressFeedback } from './MotionPrimitives';
 import { useJournalTextStyle } from './useJournalTextStyle';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -31,30 +27,8 @@ interface BaseButtonProps {
 }
 
 function usePressMotion(disabled?: boolean, loading?: boolean, haptic = false) {
-  const { motion, reducedMotion } = useTheme();
-  const scale = useSharedValue(1);
-  const pressedState = useSharedValue(0);
-
   const isInactive = Boolean(disabled || loading);
-
-  const onPressIn = () => {
-    if (isInactive) return;
-    if (reducedMotion) {
-      pressedState.value = withTiming(1, { duration: motion.duration.reduceFade });
-      return;
-    }
-    scale.value = withSpring(0.97, motion.spring);
-    pressedState.value = withTiming(1, { duration: motion.duration.instant });
-  };
-
-  const onPressOut = () => {
-    if (reducedMotion) {
-      pressedState.value = withTiming(0, { duration: motion.duration.reduceFade });
-      return;
-    }
-    scale.value = withSpring(1, motion.spring);
-    pressedState.value = withTiming(0, { duration: motion.duration.fast });
-  };
+  const { scale, pressed, onPressIn, onPressOut, reducedMotion } = usePressFeedback(isInactive);
 
   const handlePress = (cb: () => void) => {
     if (isInactive) return;
@@ -66,9 +40,10 @@ function usePressMotion(disabled?: boolean, loading?: boolean, haptic = false) {
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: reducedMotion ? [] : [{ scale: scale.value }],
+    opacity: isInactive ? 0.55 : 1 - pressed.value * 0.18,
   }));
 
-  return { onPressIn, onPressOut, handlePress, animatedStyle, isInactive, pressedState };
+  return { onPressIn, onPressOut, handlePress, animatedStyle, isInactive };
 }
 
 export function PrimaryButton({
@@ -99,11 +74,10 @@ export function PrimaryButton({
       accessibilityLabel={accessibilityLabel || label}
       accessibilityState={{ disabled: isInactive, busy: Boolean(loading) }}
       style={[
-        styles.pillBtn,
+        styles.button,
         {
           backgroundColor: colors.primary,
-          borderRadius: borderRadius.pill,
-          opacity: isInactive ? 0.55 : 1,
+          borderRadius: borderRadius.input,
         },
         animatedStyle,
         style,
@@ -117,9 +91,9 @@ export function PrimaryButton({
           <Text
             style={[
               textStyle('bodyStrong'),
+              styles.buttonLabel,
               { color: colors.onPrimary },
             ]}
-            numberOfLines={1}
           >
             {label}
           </Text>
@@ -156,13 +130,12 @@ export function SecondaryButton({
       accessibilityLabel={accessibilityLabel || label}
       accessibilityState={{ disabled: isInactive, busy: Boolean(loading) }}
       style={[
-        styles.pillBtn,
+        styles.button,
         {
           backgroundColor: colors.surface,
           borderColor: colors.border,
           borderWidth: 1,
-          borderRadius: borderRadius.pill,
-          opacity: isInactive ? 0.55 : 1,
+          borderRadius: borderRadius.input,
         },
         animatedStyle,
         style,
@@ -176,9 +149,9 @@ export function SecondaryButton({
           <Text
             style={[
               textStyle('bodyStrong'),
+              styles.buttonLabel,
               { color: colors.ink },
             ]}
-            numberOfLines={1}
           >
             {label}
           </Text>
@@ -214,7 +187,7 @@ export function TextButton({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel || label}
       accessibilityState={{ disabled: isInactive }}
-      style={[styles.textBtn, { opacity: isInactive ? 0.5 : 1 }, animatedStyle, style]}
+      style={[styles.textBtn, animatedStyle, style]}
     >
       {loading ? (
         <ActivityIndicator size="small" color={colors.primary} />
@@ -276,8 +249,7 @@ export function IconButton({
           backgroundColor: bgColor,
           borderColor: variant === 'primary' ? colors.primary : colors.border,
           borderWidth: variant === 'muted' ? 0 : 1,
-          borderRadius: borderRadius.pill,
-          opacity: isInactive ? 0.5 : 1,
+          borderRadius: borderRadius.input,
         },
         animatedStyle,
         style,
@@ -289,7 +261,7 @@ export function IconButton({
 }
 
 const styles = StyleSheet.create({
-  pillBtn: {
+  button: {
     minHeight: 48,
     paddingHorizontal: 20,
     paddingVertical: 12,
@@ -307,6 +279,10 @@ const styles = StyleSheet.create({
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  buttonLabel: {
+    flexShrink: 1,
+    textAlign: 'center',
   },
   innerRow: {
     flexDirection: 'row',

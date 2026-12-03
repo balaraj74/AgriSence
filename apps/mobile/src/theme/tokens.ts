@@ -2,45 +2,45 @@ import type { TextStyle, ViewStyle } from 'react-native';
 
 export const Palette = {
   light: {
-    background: '#F6F5F0',
+    background: '#F5F5EE',
     surface: '#FFFFFF',
-    surfaceMuted: '#EFECE3',
-    ink: '#122017',
-    inkSecondary: '#536258',
-    inkTertiary: '#86938A',
-    primary: '#1F6B3B',
-    primaryPressed: '#16512B',
-    primarySoft: '#E1EFE6',
+    surfaceMuted: '#EBEEE4',
+    ink: '#19251D',
+    inkSecondary: '#48594D',
+    inkTertiary: '#606E64',
+    primary: '#245D40',
+    primaryPressed: '#19482F',
+    primarySoft: '#E4EEE3',
     onPrimary: '#FFFFFF',
-    accent: '#E87718',
-    accentSoft: '#FDECD8',
+    accent: '#A8501D',
+    accentSoft: '#F5E9D9',
     onAccent: '#FFFFFF',
     success: '#2E7D4F',
     warning: '#D97706',
     danger: '#B3412F',
     info: '#2B6C8F',
-    border: '#E5E2D8',
+    border: '#D8DED2',
     scrim: 'rgba(18, 32, 23, 0.52)',
   },
   dark: {
-    background: '#0A1F13',
-    surface: '#132B1D',
-    surfaceMuted: '#1B3B28',
-    ink: '#F2F7F3',
-    inkSecondary: '#A8C0B0',
-    inkTertiary: '#6D8978',
-    primary: '#76BD3B',
-    primaryPressed: '#5FA32A',
-    primarySoft: '#1D3E28',
-    onPrimary: '#0A1F13',
-    accent: '#E87718',
-    accentSoft: '#3A2814',
-    onAccent: '#FFFFFF',
-    success: '#76BD3B',
+    background: '#111B16',
+    surface: '#192820',
+    surfaceMuted: '#23362A',
+    ink: '#EDF3E9',
+    inkSecondary: '#B2C3B6',
+    inkTertiary: '#94A99B',
+    primary: '#AED594',
+    primaryPressed: '#96BE7D',
+    primarySoft: '#2A402F',
+    onPrimary: '#111B16',
+    accent: '#EDAC78',
+    accentSoft: '#3C2A20',
+    onAccent: '#24170F',
+    success: '#AED594',
     warning: '#E69F2C',
     danger: '#DF6957',
     info: '#62A8CE',
-    border: 'rgba(255, 255, 255, 0.11)',
+    border: '#34473B',
     scrim: 'rgba(10, 31, 19, 0.68)',
   },
 } as const;
@@ -50,7 +50,7 @@ export type AppearanceMode = 'system' | 'light' | 'dark';
 export type ResolvedScheme = 'light' | 'dark';
 
 export const FontFamilies = {
-  display: 'Fraunces_600SemiBold',
+  display: 'Inter_600SemiBold',
   uiRegular: 'Inter_400Regular',
   uiMedium: 'Inter_500Medium',
   uiSemiBold: 'Inter_600SemiBold',
@@ -138,7 +138,7 @@ export function resolveTypeStyle(variant: TypeVariant, locale: AppLocale = 'en')
 
   return {
     ...base,
-    fontFamily: variant === 'display' ? FontFamilies.display : indicFamily,
+    fontFamily: indicFamily,
     lineHeight: Math.round(base.lineHeight * 1.12),
   };
 }
@@ -156,13 +156,13 @@ export const SpaceScale = {
 } as const;
 
 export const RadiusScale = {
-  card: 20,
-  tile: 14,
-  input: 14,
+  card: 24,
+  tile: 12,
+  input: 12,
   pill: 999,
   // Legacy size aliases
   sm: 8,
-  md: 14,
+  md: 12,
   lg: 14,
   xl: 20,
   '2xl': 20,
@@ -174,10 +174,10 @@ export const ElevationTokens = {
   card: (isDark: boolean): ViewStyle => ({
     borderWidth: 1,
     shadowColor: '#14261C',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: isDark ? 0.18 : 0.06,
-    shadowRadius: 16,
-    elevation: isDark ? 2 : 3,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: isDark ? 0 : 0.05,
+    shadowRadius: 5,
+    elevation: isDark ? 0 : 1,
   }),
   floating: (isDark: boolean): ViewStyle => ({
     borderWidth: 1,
@@ -200,7 +200,7 @@ export const MotionTokens = {
     crossFade: 200,
     checkmarkDraw: 280,
     reduceFade: 120,
-    staggerStep: 40,
+    staggerStep: 30,
     maxStaggerItems: 8,
   },
   easing: {
@@ -209,8 +209,8 @@ export const MotionTokens = {
     exit: [0.3, 0.0, 0.8, 0.15] as const,
   },
   spring: {
-    stiffness: 380,
-    damping: 32,
+    stiffness: 420,
+    damping: 34,
     mass: 1,
   },
 } as const;

@@ -3,12 +3,12 @@ import {
   Keyboard,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
 import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
@@ -18,6 +18,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import * as Haptics from 'expo-haptics';
 import {
+  ArrowUpRight,
   BarChart3,
   FileText,
   IndianRupee,
@@ -34,6 +35,8 @@ import { useAuth } from '../../../src/hooks/useAuth';
 import { useFarmerContext } from '../../../src/hooks/useFarmerContext';
 import {
   AppHeader,
+  FarmBackdrop,
+  useDockContentInset,
   ContentCrossFade,
   DraggableSheet,
   EmptyState,
@@ -70,6 +73,7 @@ export default function RecordsHubScreen() {
   const { colors, isDark, spacing, borderRadius } = useTheme();
   const { t } = useI18n();
   const textStyle = useJournalTextStyle();
+  const dockInset = useDockContentInset();
   const scrollY = useSharedValue(0);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -211,7 +215,7 @@ export default function RecordsHubScreen() {
         styles.headerAddBtn,
         {
           backgroundColor: pressed ? colors.primaryPressed : colors.primary,
-          borderRadius: borderRadius.pill,
+          borderRadius: borderRadius.input,
         },
       ]}
     >
@@ -224,21 +228,14 @@ export default function RecordsHubScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <LinearGradient
-        pointerEvents="none"
-        colors={
-          isDark
-            ? ['rgba(30, 74, 48, 0.55)', 'rgba(10, 31, 19, 0)']
-            : ['rgba(31, 107, 59, 0.08)', 'rgba(246, 245, 240, 0)']
-        }
-        style={styles.ambientGlow}
-      />
+      <FarmBackdrop />
 
       {isFocused && (
         <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor="transparent" translucent />
       )}
 
       <AppHeader
+        style={styles.header}
         title={t('records.title')}
         subtitle={t('records.subtitle')}
         rightAction={addHeaderButton}
@@ -260,7 +257,7 @@ export default function RecordsHubScreen() {
         }
         contentContainerStyle={[
           styles.content,
-          { paddingHorizontal: spacing.screenPadding },
+          { paddingHorizontal: spacing.screenPadding, paddingBottom: dockInset },
         ]}
       >
         <LeafPullToRefresh refreshing={refreshing} />
@@ -275,7 +272,7 @@ export default function RecordsHubScreen() {
               {
                 backgroundColor: colors.surface,
                 borderColor: colors.border,
-                borderRadius: borderRadius.pill,
+                borderRadius: borderRadius.input,
               },
             ]}
           >
@@ -346,69 +343,36 @@ export default function RecordsHubScreen() {
                                 styles.tileIconBox,
                                 {
                                   backgroundColor: colors.primarySoft,
-                                  borderColor: isDark
-                                    ? 'rgba(118, 189, 59, 0.35)'
-                                    : 'rgba(31, 107, 59, 0.14)',
-                                  borderRadius: borderRadius.pill,
+                                  borderRadius: borderRadius.tile,
                                 },
                               ]}
                             >
                               {item.icon}
                             </View>
-                            <Text
-                              style={[
-                                textStyle('metric'),
-                                {
-                                  color: colors.ink,
-                                  fontSize: isWide ? 32 : 24,
-                                  lineHeight: isWide ? 36 : 28,
-                                },
-                              ]}
-                              numberOfLines={1}
-                            >
-                              {item.metricValue}
-                            </Text>
+                            <ArrowUpRight size={18} strokeWidth={1.75} color={colors.inkSecondary} />
                           </View>
 
                           <View style={styles.tileBody}>
-                            <Text
-                              style={[textStyle('bodyStrong'), { color: colors.ink }]}
-                              numberOfLines={1}
-                            >
+                            <Text style={[textStyle('bodyStrong'), { color: colors.ink }]}>
                               {item.title}
                             </Text>
-                            <Text
-                              style={[
-                                textStyle('caption'),
-                                { color: colors.inkSecondary, marginTop: 2 },
-                              ]}
-                              numberOfLines={2}
-                            >
+                            <Text style={[textStyle('caption'), { color: colors.inkSecondary }]}>
                               {item.desc}
                             </Text>
                           </View>
 
+                          <Text
+                            style={[textStyle('metric'), styles.recordValue, { color: colors.ink }]}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                          >
+                            {item.metricValue}
+                          </Text>
+
                           {item.subtitleChip ? (
-                            <View
-                              style={[
-                                styles.footerPill,
-                                {
-                                  backgroundColor: colors.surfaceMuted,
-                                  borderColor: colors.border,
-                                  borderRadius: borderRadius.pill,
-                                },
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  textStyle('caption'),
-                                  { color: colors.inkSecondary, fontWeight: '600' },
-                                ]}
-                                numberOfLines={1}
-                              >
-                                {item.subtitleChip}
-                              </Text>
-                            </View>
+                            <Text style={[textStyle('caption'), { color: colors.inkSecondary }]}>
+                              {item.subtitleChip}
+                            </Text>
                           ) : null}
                         </View>
                       </JournalCard>
@@ -427,7 +391,7 @@ export default function RecordsHubScreen() {
         onClose={() => setSheetVisible(false)}
         title={t('records.chooseRecordType')}
       >
-        <View style={styles.sheetList}>
+        <ScrollView contentContainerStyle={styles.sheetList}>
           {tiles.map((item) => (
             <JournalCard
               key={item.id}
@@ -439,22 +403,16 @@ export default function RecordsHubScreen() {
               onPress={() => openCategory(item.href)}
             />
           ))}
-        </View>
+        </ScrollView>
       </DraggableSheet>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  header: { backgroundColor: 'transparent' },
   screen: {
     flex: 1,
-  },
-  ambientGlow: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 240,
   },
   headerAddBtn: {
     minHeight: 40,
@@ -467,7 +425,6 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingTop: 10,
-    paddingBottom: 40,
     gap: 16,
   },
   searchWrap: {
@@ -491,7 +448,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   smallTile: {
-    width: '48%',
+    flexBasis: '45%',
     flexGrow: 1,
     minHeight: 176,
   },
@@ -509,19 +466,15 @@ const styles = StyleSheet.create({
   tileIconBox: {
     width: 44,
     height: 44,
-    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   tileBody: {
     gap: 2,
   },
-  footerPill: {
-    alignSelf: 'flex-start',
-    maxWidth: '100%',
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+  recordValue: {
+    fontSize: 27,
+    lineHeight: 33,
   },
   sheetList: {
     gap: 10,
