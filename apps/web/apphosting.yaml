@@ -48,4 +48,8 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  - variable: DATA_GOV_IN_API_KEY
+    secret: DATA_GOV_IN_API_KEY
+    availability:
+      - RUNTIME
 

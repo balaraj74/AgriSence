@@ -11,6 +11,7 @@ const GetWeatherInfoInputSchema = z.object({
 export type GetWeatherInfoInput = z.infer<typeof GetWeatherInfoInputSchema>;
 
 const DailyForecastSchema = z.object({
+  dateISO: z.string().optional(),
   date: z.string().describe("The date for the forecast, e.g., 'Monday'."),
   weatherCode: z.number().describe("The WMO weather code."),
   maxTemp: z.number().describe("The maximum temperature."),
@@ -62,6 +63,7 @@ async function weatherTool({ lat, lon }: { lat: number, lon: number }) {
     }
 
     const dailyForecasts = weatherData.daily.time.slice(0, 5).map((time: string, index: number) => ({
+      dateISO: time,
       date: new Date(time).toLocaleDateString('en-US', { weekday: 'long' }),
       weatherCode: weatherData.daily.weather_code[index],
       maxTemp: Math.round(weatherData.daily.temperature_2m_max[index]),
