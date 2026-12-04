@@ -16,7 +16,6 @@ env:
   - variable: NODE_ENV
     value: production
     availability:
-      - BUILD
       - RUNTIME
   - variable: NEXT_TELEMETRY_DISABLED
     value: "1"
