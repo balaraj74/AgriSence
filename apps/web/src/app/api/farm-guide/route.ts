@@ -34,12 +34,13 @@ const districts = {
 async function lookupMarket(crop: string, market: keyof typeof districts) {
   if (!process.env.DATA_GOV_IN_API_KEY) throw new Error('Market provider unavailable');
   const district = districts[market];
-  const url = new URL('https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070');
+  // Use the OGD portal's data endpoint. The API hostname is unreachable from App Hosting.
+  const url = new URL('https://www.data.gov.in/backend/dataapi/v1/resource/9ef84268-d588-465a-a308-a864a43d0070');
   url.search = new URLSearchParams({
     'api-key': process.env.DATA_GOV_IN_API_KEY, format: 'json', limit: '100',
     'filters[state]': 'Karnataka', 'filters[district]': district, 'filters[commodity]': crop,
   }).toString();
-  const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(12_000) });
+  const response = await fetch(url, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12_000) });
   if (!response.ok) throw new Error('Market provider unavailable');
   const result = z.object({ records: z.array(z.object({
     state: z.string(), district: z.string(), market: z.string().trim().min(1), commodity: z.string(), variety: z.string(),
